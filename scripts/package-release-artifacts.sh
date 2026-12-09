@@ -5,7 +5,7 @@
 set -euo pipefail
 
 log() {
-  printf '[package] %s\n' "$*"
+  printf '[package] %s\n' "$*" >&2
 }
 
 run_with_heartbeat() {

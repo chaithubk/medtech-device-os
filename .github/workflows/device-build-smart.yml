@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       spdx_enabled:
-        description: 'Enable Yocto SPDX generation (create-spdx) for this run (default: disabled for faster CI).'
+        description: 'Enable Yocto SPDX generation (create-spdx) for this run. Always enabled for pushes to main.'
         required: false
         default: 'false'
         type: choice
@@ -59,7 +59,8 @@ concurrency:
 
 env:
   CI_BUILD_IMAGE: core-image-medtech
-  SPDX_ENABLED: ${{ github.event.inputs.spdx_enabled || 'false' }}
+  # SBOM is release evidence: always on for main (release source), opt-in for PRs and manual runs.
+  SPDX_ENABLED: ${{ github.event_name == 'push' && 'true' || github.event.inputs.spdx_enabled || 'false' }}
   VIGILES_ENABLED: ${{ github.event.inputs.vigiles_enabled || 'false' }}
   BUILDHISTORY_ENABLED: ${{ github.event.inputs.buildhistory_enabled || 'false' }}
   GIT_TERMINAL_PROMPT: "0"
@@ -171,9 +172,10 @@ jobs:
   # Hard-fail triggers (build must succeed or job fails):
   #   - Yocto build (core-image-medtech compilation)
   #   - Artifact finalization (SHA256SUMS, manifest, bundle must exist)
+  #   - Release bundle packaging and verification (manifest must be valid JSON)
+  #   - SPDX SBOM collection on push builds (spdx_files_collected > 0)
   #
   # Non-fatal downstream tasks (continue even on failure, never block merge/release):
-  #   - Packaging & verification (continue-on-error: true)
   #   - Artifact upload (continue-on-error: true)
   #   - Tagging (continue-on-error: true)
   #   - Vigiles reports (continue-on-error: true)
@@ -619,7 +621,7 @@ jobs:
         if: env.SPDX_ENABLED == 'true' && env.CI_BUILD_IMAGE == 'core-image-medtech'
         run: |
           echo "=== Collecting SPDX SBOM ==="
-          bash scripts/process-sbom.sh || true
+          bash scripts/process-sbom.sh
 
       - name: Collect SPDX artifacts
         if: env.SPDX_ENABLED == 'true'
@@ -648,6 +650,11 @@ jobs:
               echo "note=SPDX artifacts were collected successfully."
             fi
           } > artifacts/spdx-status.txt
+          cat artifacts/spdx-status.txt
+          if [[ "${SPDX_ENABLED}" == "true" && "${COUNT}" -eq 0 ]]; then
+            echo "::error::SPDX generation was enabled but produced no SBOM files."
+            exit 1
+          fi
 
       - name: Collect Timesys Vigiles vulnerability report
         if: env.VIGILES_ENABLED == 'true'
@@ -693,7 +700,6 @@ jobs:
           echo "Found ${#REPORTS[@]} Vigiles-related report file(s)."
 
       - name: Package and verify release bundle
-        continue-on-error: true
         uses: ./.github/actions/package-verify-bundle
         with:
           image_name: ${{ env.CI_BUILD_IMAGE }}
