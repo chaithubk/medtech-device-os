@@ -72,6 +72,11 @@ done
   sha256sum -c "$(basename "$CHECKSUMS_PATH")"
 )
 
+if ! python3 -m json.tool "$MANIFEST_PATH" > /dev/null; then
+  echo "Error: package manifest is not valid JSON: $MANIFEST_PATH" >&2
+  exit 1
+fi
+
 ARCHIVE_LISTING="$(mktemp)"
 trap 'rm -f "$ARCHIVE_LISTING"' EXIT
 tar -tzf "$ARCHIVE_PATH" > "$ARCHIVE_LISTING"
