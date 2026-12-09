@@ -28,10 +28,12 @@ SYSTEMD_SERVICE:${PN} = "medtech-edge-analytics.service"
 SYSTEMD_AUTO_ENABLE:${PN} = "enable"
 
 do_install() {
-    # Install Python Application
+    # Install the runtime only: the service package (src/) and the vendored
+    # contract metadata it resolves relative to the repo root (contracts/).
+    # Training scripts, tests and CI tooling stay out of the image; they pull
+    # in interpreters (e.g. /bin/bash for train_model.sh) the image does not ship.
     install -d ${D}/opt/medtech/edge-analytics
-    cp -r ${S}/* ${D}/opt/medtech/edge-analytics/
-    rm -rf ${D}/opt/medtech/edge-analytics/.git
+    cp -r ${S}/src ${S}/contracts ${D}/opt/medtech/edge-analytics/
     find ${D}/opt/medtech/edge-analytics -name "*.py" -exec chmod 0755 {} \;
 
     # Install Model (Matches MODEL_PATH in .env)
