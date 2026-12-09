@@ -228,7 +228,9 @@ jobs:
           sudo snap remove --purge lxd 2>/dev/null || true
           sudo snap remove --purge core20 2>/dev/null || true
           sudo snap remove --purge snapd 2>/dev/null || true
-          sudo rm -rf /var/lib/snapd /snap
+          # Snap revisions are read-only squashfs mounts; unmount before deleting.
+          findmnt -rn -t squashfs -o TARGET | grep '^/snap/' | xargs -r -n1 sudo umount -l || true
+          sudo rm -rf /var/lib/snapd /snap 2>/dev/null || echo "Some /snap paths are still mounted read-only; continuing"
 
           echo ""
           echo "=== AFTER CLEANUP ==="
