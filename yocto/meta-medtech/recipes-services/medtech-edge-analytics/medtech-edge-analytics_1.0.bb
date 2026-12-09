@@ -1,11 +1,11 @@
 DESCRIPTION = "MedTech Edge Analytics - Sepsis detection service"
 LICENSE = "CLOSED"
-PV = "2.2.0"
+PV = "2.3.0"
 
 inherit systemd
 
-# v2.2.0 (matches medtech-platform docker-compose.yml)
-SRCREV = "08f396f844ba393de90904c4a3c0ac66a6d12133"
+# v2.3.0: 20-feature int8 model, tflite_runtime loader, status topic
+SRCREV = "e99f2c14b89e0e8d7504d86db694f76fe4258b81"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-edge-analytics.git;protocol=https;branch=main \
     file://medtech-edge-analytics.service \
