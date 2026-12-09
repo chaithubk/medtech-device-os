@@ -2,11 +2,12 @@ DESCRIPTION = "MedTech Clinician UI - Qt6-based clinical dashboard"
 SUMMARY = "Qt6 GUI application for displaying patient vitals and ML predictions"
 HOMEPAGE = "https://github.com/chaithubk/medtech-clinician-ui"
 LICENSE = "CLOSED"
-PV = "1.0"
+PV = "2.2.0"
 
 inherit qt6-cmake systemd
 
-SRCREV = "6e24f83e0bb8c082906b2730e2a2267e091592d0"
+# v2.2.0 (matches medtech-platform docker-compose.yml)
+SRCREV = "8b8aa8b821d4350b8ac1a41b6a21d56d95d582a5"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-clinician-ui.git;protocol=https;branch=main \
     file://clinician-ui.service \

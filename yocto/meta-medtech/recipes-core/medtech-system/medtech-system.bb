@@ -1,18 +1,18 @@
 DESCRIPTION = "MedTech System Base - installs layout, users and base dependencies"
 SUMMARY = "MedTech system base package"
 LICENSE = "CLOSED"
-PV = "1.0"
+PV = "2.1.1"
 
 inherit systemd
 
-# medtech-telemetry-contract v2.0.0 tag
-SRCREV = "c337d89452b23b3cb7460941364fc1b2255837c9"
+# medtech-telemetry-contract v2.1.1 tag (same pin as publisher/edge/UI contract-pin.json)
+SRCREV = "7f71ce41544b56d70ca4c94971730cfce1331e71"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-telemetry-contract.git;protocol=https;nobranch=1 \
     file://medtech-system.conf \
     file://medtech-contract-info \
 "
-VITALS_CONTRACT_VERSION = "v2.0"
+VITALS_CONTRACT_VERSION = "v2.1.1"
 VITALS_SCHEMA_FILE = "${VITALS_CONTRACT_VERSION}.json"
 
 # Runtime dependencies shared by all medtech services
@@ -32,8 +32,11 @@ do_install() {
     install -d ${D}${bindir}
 
     # Install pinned telemetry contract schema and canonical link
-    install -m 0644 ${S}/schemas/vitals/${VITALS_SCHEMA_FILE} ${D}${datadir}/medtech/contracts/vitals/${VITALS_SCHEMA_FILE}
+    # Since v2.1.0 the contract repo publishes a single canonical schema path.
+    install -m 0644 ${S}/schemas/vitals/vitals.schema.json ${D}${datadir}/medtech/contracts/vitals/${VITALS_SCHEMA_FILE}
     ln -sf ${VITALS_SCHEMA_FILE} ${D}${datadir}/medtech/contracts/vitals/current.json
+    # Default path read by vitals-publisher and edge-analytics when MEDTECH_VITALS_SCHEMA is unset.
+    ln -sf ${VITALS_SCHEMA_FILE} ${D}${datadir}/medtech/contracts/vitals/vitals.schema.json
     printf "%s\n" "${VITALS_CONTRACT_VERSION}" > ${D}${datadir}/medtech/contracts/VITALS_CONTRACT_VERSION
     chmod 0644 ${D}${datadir}/medtech/contracts/VITALS_CONTRACT_VERSION
 
