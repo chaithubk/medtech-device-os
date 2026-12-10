@@ -1,20 +1,24 @@
 [Unit]
-Description=MedTech Clinician UI
-Wants=network-online.target medtech-edge-analytics.service
-After=network-online.target medtech-edge-analytics.service
+Description=MedTech Clinician UI (web)
+Wants=network-online.target mosquitto.service medtech-edge-analytics.service
+After=network-online.target mosquitto.service medtech-edge-analytics.service
 
 [Service]
 Type=simple
-Environment="QT_QPA_PLATFORM=offscreen"
 Environment=MEDTECH_VITALS_SCHEMA=/usr/share/medtech/contracts/vitals/current.json
-ExecStart=/opt/medtech/clinician-ui/clinician-ui
+EnvironmentFile=/etc/medtech/clinician-ui.env
+WorkingDirectory=/opt/medtech/clinician-ui
+ExecStart=/usr/bin/python3 -m clinician_ui
 Restart=on-failure
 RestartSec=5s
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=clinician-ui
-EnvironmentFile=/etc/medtech/clinician-ui.env
-User=root
 
 [Install]
 WantedBy=multi-user.target

@@ -25,8 +25,10 @@ DISTRO_FEATURES:append = " systemd"
 VIRTUAL-RUNTIME_init_manager = "systemd"
 VIRTUAL-RUNTIME_initscripts = ""
 
-# Qt6 and display support — use OpenGL (EGL/GLES) headless; no Vulkan/Wayland/X11
-DISTRO_FEATURES:append = " opengl pam"
+# No GPU stack: the clinician UI is served over HTTP. A Stage 2 local panel
+# renders with LVGL on DRM dumb buffers, which needs neither OpenGL nor Wayland.
+DISTRO_FEATURES:append = " pam"
+DISTRO_FEATURES:remove = "opengl"
 DISTRO_FEATURES:remove = "wayland x11 vulkan"
 
 # IPv4/IPv6 networking
@@ -159,12 +161,6 @@ CONNECTIVITY_CHECK_URIS = "https://github.com/"
 # hibernate/backlight/quotacheck/randomseed are unused on a QEMU embedded target.
 PACKAGECONFIG:remove:pn-systemd = "audit microhttpd gnutls polkit kmod ldconfig binfmt \
                                    hibernate backlight quotacheck randomseed"
-
-# qtbase: keep gui+opengl-es, drop test/tooling/cups/printsupport bloat.
-PACKAGECONFIG:remove:pn-qtbase = "tests examples sql-sqlite cups printsupport icu accessibility-atspi"
-
-# qtdeclarative: build-time only, keep minimal.
-PACKAGECONFIG:remove:pn-qtdeclarative = "qmltyperegistrar-no-link tools tests examples"
 
 # mosquitto: no websockets / no docs / no bridge tooling we need at runtime.
 PACKAGECONFIG:remove:pn-mosquitto = "websockets manpages dns-srv"

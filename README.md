@@ -34,7 +34,7 @@ Core runtime components included in the image:
 - Mosquitto MQTT broker
 - Vitals publisher service
 - Edge analytics service (TFLite-based)
-- Clinician UI service (Qt6, headless/offscreen in QEMU)
+- Clinician UI service (Python web dashboard on :8080; no GUI toolkit in the image)
 - systemd service orchestration
 
 High-level service/data flow:

@@ -85,23 +85,6 @@ clone_with_retry \
     "https://github.com/openembedded/meta-openembedded.git" \
     "kirkstone"
 
-# meta-qt6 (Qt6 recipes — qtbase, qtdeclarative, qtmqtt, …)
-# Primary: official Qt project server; fallback: GitHub mirror
-if ! clone_with_retry \
-        "meta-qt6" \
-        "https://code.qt.io/yocto/meta-qt6.git" \
-        "6.4"; then
-    echo "   Primary URL failed — trying GitHub mirror..."
-    clone_with_retry \
-        "meta-qt6" \
-        "https://github.com/YoeDistro/meta-qt6.git" \
-        "6.4" || {
-        echo "   FAIL: meta-qt6 could not be cloned from either source"
-        echo "         clinician-ui will not build without meta-qt6"
-        exit 1
-    }
-fi
-
 # meta-timesys (Vigiles SBOM assessment layer)
 clone_with_retry \
     "meta-timesys" \
@@ -122,7 +105,7 @@ echo "OK: Layer setup complete"
 echo ""
 echo "Available layers:"
 for d in "$YOCTO_DIR"/poky "$YOCTO_DIR"/meta-openembedded \
-          "$YOCTO_DIR"/meta-qt6 "$YOCTO_DIR"/meta-timesys "$YOCTO_DIR"/meta-medtech; do
+          "$YOCTO_DIR"/meta-timesys "$YOCTO_DIR"/meta-medtech; do
     if [ -d "$d" ]; then
         echo "   $d"
     fi
