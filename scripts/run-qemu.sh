@@ -19,6 +19,8 @@ IMAGE_NAME="core-image-medtech"
 GRAPHICS="-nographic"
 DRY_RUN=0
 SSH_PORT=2222
+# Host port forwarded to the clinician dashboard (guest :8080).
+UI_PORT="${MEDTECH_UI_HOST_PORT:-8080}"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -253,6 +255,7 @@ echo "See: docs/guides/first-boot-setup.md for complete instructions."
 echo ""
 echo "Once SSH key is provisioned, connect from host:"
 echo "  ssh -i ~/.ssh/id_medtech -p ${SSH_PORT} medadmin@localhost"
+echo "Clinician dashboard (after boot): http://localhost:${UI_PORT}/"
 echo ""
 echo "To quit QEMU: Ctrl+A then X (or: shutdown -h now)"
 echo ""
@@ -272,7 +275,7 @@ exec qemu-system-aarch64 \
     -drive id=disk0,file="$ROOTFS",if=none,format=raw \
     -device virtio-blk-pci,drive=disk0,romfile= \
     -device virtio-net-pci,netdev=net0,mac=52:54:00:12:34:02,romfile= \
-    -netdev user,id=net0,hostfwd=tcp:127.0.0.1:${SSH_PORT}-:22 \
+    -netdev user,id=net0,hostfwd=tcp:127.0.0.1:${SSH_PORT}-:22,hostfwd=tcp:127.0.0.1:${UI_PORT}-:8080 \
     -device qemu-xhci \
     -device usb-tablet \
     -device usb-kbd \
