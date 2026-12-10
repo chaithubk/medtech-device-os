@@ -1,0 +1,34 @@
+name: Yocto sstate save
+description: >-
+  Prune yocto/sstate-cache to objects this repo builds locally and save it to the
+  GitHub Actions cache if it fits the budget. Call only from trusted refs (main):
+  pull requests restore the cache but never write it.
+inputs:
+  cache_scope:
+    description: Cache key scope; must match yocto-setup
+    required: false
+    default: kirkstone-qemuarm64-v1
+  budget_gb:
+    description: >-
+      Upper bound for one saved entry. The free Actions cache is 10 GB per repository
+      and evicts least-recently-used entries; staying below it avoids thrashing.
+    required: false
+    default: "8"
+runs:
+  using: composite
+  steps:
+    - name: Prune sstate to locally built objects
+      id: prune
+      shell: bash
+      run: |
+        bash scripts/ci-sstate-prune.sh yocto/build yocto/sstate-cache \
+          "${RUNNER_TEMP}/sstate-restored.txt" "${{ inputs.budget_gb }}" >> "$GITHUB_OUTPUT"
+
+    - name: Save sstate cache
+      if: steps.prune.outputs.save == 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          yocto/sstate-cache
+          yocto/build/cache/hashserv.db
+        key: yocto-sstate-${{ inputs.cache_scope }}-${{ github.run_id }}-${{ github.run_attempt }}
