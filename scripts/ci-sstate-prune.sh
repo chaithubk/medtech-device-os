@@ -72,7 +72,7 @@ echo "Pruned sstate size: ${size_mb} MB (budget ${budget_mb} MB)" >&2
 echo "Largest recipes in the pruned cache:" >&2
 find "$SSTATE_DIR" -type f -name 'sstate:*' -printf '%s %f\n' \
   | awk '{split($2, a, ":"); s[a[2]] += $1} END {for (k in s) printf "%8.1f MB  %s\n", s[k]/1048576, k}' \
-  | sort -rn | head -n 15 >&2 || true
+  | sort -rn | awk 'NR <= 15' >&2 || true
 
 if (( size_mb > budget_mb )); then
   echo "::warning::Pruned sstate (${size_mb} MB) exceeds the ${BUDGET_GB} GB budget; not saving it to the Actions cache." >&2
