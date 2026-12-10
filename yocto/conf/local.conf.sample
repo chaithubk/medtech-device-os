@@ -43,11 +43,12 @@ DISTRO_FEATURES:remove = "alsa pcmcia usbgadget usbhost nfs"
 DL_DIR = "${TOPDIR}/../downloads"
 SSTATE_DIR = "${TOPDIR}/../sstate-cache"
 
-# Yocto upstream public sstate mirror — massive CI speedup for poky/oe-core/meta-qt6
-# recipes (custom medtech recipes will simply miss and fall through to local build).
-# Override with empty string in air-gapped environments.
-SSTATE_MIRRORS ?= "\
-    file://.* http://sstate.yoctoproject.org/all/PATH;downloadfilename=PATH \n"
+# No public sstate mirror. sstate.yoctoproject.org does not serve this kirkstone
+# configuration: CI run 48473712156 (with BB_HASHSERVE_UPSTREAM set) reported
+# "Sstate summary: Wanted 1785 ... Mirrors 0 Missed 1785 (0% match)", and each
+# availability check cost ~4 minutes. CI reuses its own sstate instead
+# (.github/actions/yocto-setup / yocto-sstate-save).
+SSTATE_MIRRORS ?= ""
 
 # Source pre-mirror — let CI consume already-fetched tarballs first to avoid
 # rate-limit / availability flakes on upstream repos.
@@ -78,6 +79,11 @@ DISABLE_STATIC = " --disable-static"
 # Do NOT install development packages (-dev, -staticdev) by default
 # This prevents BitBake from building unnecessary development dependencies
 DISTRO_FEATURES:remove = "api-documentation doc"
+
+# No package tests: ptest packages never ship in the image, and building them is
+# the single most expensive task in CI (qtbase do_install_ptest_base: 5838 s in
+# run 48473712156).
+DISTRO_FEATURES:remove = "ptest"
 
 # Debug and diagnostic tools — exclude from production image
 # Trim BAD_RECOMMENDATIONS that sneak in via packagegroup-base and systemd defaults
@@ -115,13 +121,12 @@ BB_STRICT_CHECKSUM = "1"
 # Abort when disk is critically low so workflow fails early and clearly
 BB_DISKMON_DIRS = "ABORT,${TMPDIR},100M,100K"
 
-# Hash equivalency server — keep local hashserve running so Poky's OEEquivHash
-# class does not fail on parse, but do NOT set BB_HASHSERVE_UPSTREAM.
-# Adding an upstream endpoint causes BitBake to make a network round-trip to
-# hashserv.yoctoproject.org:8686 for every task before checking the sstate
-# mirror, which accumulates to ~1.5h of extra build time on a full image build.
-# The local hashserve runs in-process with no per-task network overhead.
+# Hash equivalence: local server in-process (persisted with the CI sstate cache).
 BB_HASHSERVE = "auto"
+
+# Per-task timing under tmp/buildstats; CI publishes the slowest tasks
+# (scripts/ci-buildstats-report.sh) and uses it to keep only locally built sstate.
+USER_CLASSES ?= "buildstats"
 
 # Print failed task output in the terminal with enough context for CI triage
 BBINCLUDELOGS = "yes"

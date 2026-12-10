@@ -18,6 +18,10 @@ on:
       - 'tests/**'
       - '.github/actions/**'
       - '.github/workflows/**'
+  schedule:
+    # Nightly full image on main: keeps the sstate cache warm for pull requests
+    # (Actions cache entries unused for 7 days are evicted).
+    - cron: '30 20 * * *'
   workflow_dispatch:
     inputs:
       spdx_enabled:
@@ -59,8 +63,8 @@ concurrency:
 
 env:
   CI_BUILD_IMAGE: core-image-medtech
-  # SBOM is release evidence: always on for main (release source), opt-in for PRs and manual runs.
-  SPDX_ENABLED: ${{ github.event_name == 'push' && 'true' || github.event.inputs.spdx_enabled || 'false' }}
+  # SBOM is release evidence: always on for main (push and nightly), opt-in for PRs and manual runs.
+  SPDX_ENABLED: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && 'true' || github.event.inputs.spdx_enabled || 'false' }}
   VIGILES_ENABLED: ${{ github.event.inputs.vigiles_enabled || 'false' }}
   BUILDHISTORY_ENABLED: ${{ github.event.inputs.buildhistory_enabled || 'false' }}
   GIT_TERMINAL_PROMPT: "0"
@@ -72,6 +76,10 @@ jobs:
     runs-on: ubuntu-22.04
     outputs:
       skip_build: ${{ steps.check.outputs.skip_build }}
+      # none | recipes | image. PRs touching only recipe directories get the fast
+      # recipe tier; main, nightly and manual runs always build the full image.
+      build_mode: ${{ steps.check.outputs.build_mode }}
+      build_targets: ${{ steps.check.outputs.build_targets }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -115,6 +123,19 @@ jobs:
           fi
 
           echo "skip_build=$SKIP_BUILD" >> "$GITHUB_OUTPUT"
+
+          if [[ "$SKIP_BUILD" == "true" ]]; then
+            BUILD_MODE=none; BUILD_TARGETS=""
+          elif [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            TIER="$(printf '%s\n' "$CHANGED" | bash scripts/ci-yocto-targets.sh)"
+            BUILD_MODE="$(echo "$TIER" | sed -n 's/^mode=//p')"
+            BUILD_TARGETS="$(echo "$TIER" | sed -n 's/^targets=//p')"
+          else
+            BUILD_MODE=image; BUILD_TARGETS=""
+          fi
+          echo "build_mode=${BUILD_MODE}" >> "$GITHUB_OUTPUT"
+          echo "build_targets=${BUILD_TARGETS}" >> "$GITHUB_OUTPUT"
+          echo "Tier: build_mode=${BUILD_MODE} targets=${BUILD_TARGETS:-<image>}"
           echo "Build-affecting files (yocto/ only):"
           echo "Result: skip_build=$SKIP_BUILD (Yocto build: $([ "$SKIP_BUILD" == "false" ] && echo "YES" || echo "NO"))"
 
@@ -168,6 +189,64 @@ jobs:
       - name: Lint all workflows with actionlint
         uses: ./.github/actions/lint-workflows
 
+  # ── 2b'. Fast PR tier: changed recipes only, up to do_package_qa ─────────────
+  # Runs when a PR touches only recipe directories under yocto/meta-medtech.
+  # Builds the changed recipes (and whatever they depend on that the sstate
+  # cache and the public Yocto mirror do not already provide) through packaging
+  # QA, which catches RDEPENDS, file-rdeps and install errors without building
+  # the full image. The full image, SBOM and release bundle run on main.
+  recipe-check:
+    name: Yocto Recipe Check
+    needs:
+      - detect-changes
+      - fast-fail-ci-sanity
+    if: needs.detect-changes.outputs.build_mode == 'recipes'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    env:
+      BUILD_TARGETS: ${{ needs.detect-changes.outputs.build_targets }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Yocto setup (host tools, layers, build dir, sstate restore)
+        uses: ./.github/actions/yocto-setup
+        with:
+          # Match main's configuration so task hashes line up with the saved cache.
+          spdx_enabled: 'true'
+          vigiles_enabled: 'false'
+          buildhistory_enabled: 'false'
+
+      - name: Apply public-hardened SSH settings
+        run: |
+          {
+            echo 'MEDTECH_ADMIN_AUTHORIZED_KEY = ""'
+            echo 'MEDTECH_ADMIN_KEY_FILE = "/nonexistent/medtech-admin-key.pub"'
+          } >> yocto/build/conf/local.conf
+
+      - name: Build changed recipes through package QA
+        timeout-minutes: 300
+        run: |
+          cd yocto/build
+          source ../poky/oe-init-build-env . > /dev/null 2>&1
+          set -o pipefail
+          : > build.log
+          echo "=== Targets: ${BUILD_TARGETS} ===" | tee -a build.log
+          read -r -a targets <<< "${BUILD_TARGETS}"
+          bitbake -k "${targets[@]}" -c package_qa 2>&1 | tee -a build.log
+
+      - name: Build timing report
+        if: always()
+        run: |
+          bash scripts/ci-buildstats-report.sh yocto/build 25 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Show failed task logs
+        if: failure()
+        run: |
+          cd yocto/build
+          grep -nE "ERROR:" build.log | tail -n 40 || true
+          grep -oE "Logfile of failure stored in: [^ ]+" build.log | awk '{print $NF}' | sort -u \
+            | while read -r log; do echo "--- ${log}"; tail -n 80 "$log" || true; done
+
   # ── 2c. Full image build path ─────────────────────────────────────────────
   # Hard-fail triggers (build must succeed or job fails):
   #   - Yocto build (core-image-medtech compilation)
@@ -188,7 +267,7 @@ jobs:
     needs:
       - detect-changes
       - fast-fail-ci-sanity
-    if: needs.detect-changes.outputs.skip_build == 'false'
+    if: needs.detect-changes.outputs.build_mode == 'image'
     runs-on: ubuntu-22.04
     # GitHub-hosted runners cap a single job at 360 minutes.
     timeout-minutes: 360
@@ -200,115 +279,12 @@ jobs:
         with:
           fetch-depth: 0   # required for semver tag lookup
 
-      - name: Free up disk space on GitHub runner
-        run: |
-          echo "=== BEFORE CLEANUP ==="
-          df -h / | head -2
-
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /usr/local/lib/android
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /opt/hostedtoolcache/CodeQL
-          sudo rm -rf /opt/hostedtoolcache/PyPy
-          sudo rm -rf /opt/hostedtoolcache/Ruby
-          sudo rm -rf /opt/hostedtoolcache/go
-          sudo rm -rf /opt/hostedtoolcache/node
-          sudo rm -rf /opt/hostedtoolcache/Python
-          sudo rm -rf /opt/hostedtoolcache/stack
-
-          sudo docker image prune -af
-          sudo docker container prune -f
-          sudo docker volume prune -f
-
-          sudo apt-get purge -y llvm-* gcc-* g++ gfortran-* mingw-* golang ruby ruby-* \
-            php* dotnet-* powershell mono-* mysql-* postgresql-* 2>/dev/null || true
-          sudo apt-get autoremove -y
-          sudo apt-get clean
-
-          sudo systemctl stop snapd || true
-          sudo snap remove --purge amazon-linux-agent 2>/dev/null || true
-          sudo snap remove --purge lxd 2>/dev/null || true
-          sudo snap remove --purge core20 2>/dev/null || true
-          sudo snap remove --purge snapd 2>/dev/null || true
-          # Snap revisions are read-only squashfs mounts; unmount before deleting.
-          findmnt -rn -t squashfs -o TARGET | grep '^/snap/' | xargs -r -n1 sudo umount -l || true
-          sudo rm -rf /var/lib/snapd /snap 2>/dev/null || echo "Some /snap paths are still mounted read-only; continuing"
-
-          echo ""
-          echo "=== AFTER CLEANUP ==="
-          df -h / | head -2
-          echo ""
-          AVAIL_GB=$(df -BG / | awk 'NR==2 {gsub("G", "", $4); print $4}')
-          echo "Available disk: ${AVAIL_GB} GB (target: >=12 GB)"
-          if (( AVAIL_GB < 12 )); then
-            echo "WARNING: Less than 12 GB available; build may fail."
-          fi
-
-      - name: Set up build environment
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
-            gawk wget git diffstat unzip texinfo gcc g++ build-essential \
-            chrpath socat cpio python3 python3-pip python3-pexpect \
-            xz-utils debianutils iputils-ping curl file locales \
-            autoconf automake libtool pkg-config gettext \
-            patch perl bison flex gperf \
-            qemu-system-arm qemu-system-x86 qemu-user-static
-          echo "Build environment ready"
-
-      - name: Clone Poky kirkstone (shallow)
-        run: |
-          mkdir -p yocto
-          cd yocto
-          git clone -b kirkstone --depth 1 https://git.yoctoproject.org/git/poky poky
-          du -sh poky
-
-      - name: Clone meta-openembedded (keep essential sublayers only)
-        run: |
-          cd yocto
-          git clone -b kirkstone --depth 1 \
-            https://github.com/openembedded/meta-openembedded.git meta-openembedded
-
-          find meta-openembedded -mindepth 1 -maxdepth 1 -type d \
-            ! -name meta-oe \
-            ! -name meta-python \
-            ! -name meta-networking \
-            -exec rm -rf {} +
-
-          du -sh meta-openembedded
-
-      - name: Clone meta-qt6
-        run: |
-          cd yocto
-          git clone -b 6.4 --depth 1 \
-            https://code.qt.io/yocto/meta-qt6.git meta-qt6 \
-            || git clone -b 6.4 --depth 1 \
-              https://github.com/meta-qt6/meta-qt6.git meta-qt6
-          du -sh meta-qt6
-
-      - name: Clone meta-timesys
-        run: |
-          cd yocto
-          git clone -b kirkstone --depth 1 \
-            https://github.com/TimesysGit/meta-timesys.git meta-timesys
-          du -sh meta-timesys
-
-      - name: Initialize build directory
-        run: |
-          cd yocto
-          source poky/oe-init-build-env build > /dev/null 2>&1
-          cp ../conf/local.conf.sample conf/local.conf
-          cp ../conf/bblayers.conf.sample conf/bblayers.conf
-
-          {
-            echo "MEDTECH_ENABLE_SPDX = \"${SPDX_ENABLED}\""
-            echo "MEDTECH_ENABLE_VIGILES = \"${VIGILES_ENABLED}\""
-            echo "MEDTECH_ENABLE_BUILDHISTORY = \"${BUILDHISTORY_ENABLED}\""
-          } >> conf/local.conf
-          echo "Optional features: SPDX=${SPDX_ENABLED} Vigiles=${VIGILES_ENABLED} buildhistory=${BUILDHISTORY_ENABLED}"
-
-          echo "# GitHub-hosted runners do not persist build cache between jobs" >> conf/local.conf
-          echo "Build directory initialized"
+      - name: Yocto setup (host tools, layers, build dir, sstate restore)
+        uses: ./.github/actions/yocto-setup
+        with:
+          spdx_enabled: ${{ env.SPDX_ENABLED }}
+          vigiles_enabled: ${{ env.VIGILES_ENABLED }}
+          buildhistory_enabled: ${{ env.BUILDHISTORY_ENABLED }}
 
       - name: Pre-build disk audit
         run: |
@@ -458,6 +434,9 @@ jobs:
             medtech-clinician-ui \
             -c fetch 2>&1 | tee -a build.log
       - name: Build CI image
+        # Leave ~70 minutes of the 360-minute job for packaging and the sstate save,
+        # so a build that runs long still hands its progress to the next run.
+        timeout-minutes: 290
         run: |
           cd yocto/build
           source ../poky/oe-init-build-env . > /dev/null 2>&1
@@ -575,11 +554,28 @@ jobs:
           echo "After cleanup:"
           du -sh tmp/ 2>/dev/null || true
 
-          rm -rf ../sstate-cache 2>/dev/null || true
+          # Downloads are re-fetched from PREMIRRORS; sstate is kept until the save step.
           rm -rf ../downloads 2>/dev/null || true
 
           echo ""
           echo "=== POST-BUILD DISK STATUS ==="
+          df -h / | tail -1
+
+      - name: Build timing report
+        if: always()
+        run: |
+          bash scripts/ci-buildstats-report.sh yocto/build 25 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Save sstate cache (main only)
+        # Pull requests restore but never write the cache, so PR content cannot
+        # seed objects that release builds on main would reuse.
+        if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: ./.github/actions/yocto-sstate-save
+
+      - name: Drop sstate cache from runner disk
+        if: always()
+        run: |
+          rm -rf yocto/sstate-cache 2>/dev/null || true
           df -h / | tail -1
 
       - name: Verify image was built

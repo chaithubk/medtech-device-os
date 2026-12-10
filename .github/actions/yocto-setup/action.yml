@@ -1,0 +1,144 @@
+name: Yocto build setup
+description: >-
+  Prepare a GitHub-hosted runner for a kirkstone build: free disk, install host
+  tools, clone layers, initialise yocto/build, and restore the sstate cache
+  saved by trusted main builds.
+inputs:
+  spdx_enabled:
+    description: MEDTECH_ENABLE_SPDX value
+    required: true
+  vigiles_enabled:
+    description: MEDTECH_ENABLE_VIGILES value
+    required: true
+  buildhistory_enabled:
+    description: MEDTECH_ENABLE_BUILDHISTORY value
+    required: true
+  cache_scope:
+    description: Cache key scope; bump to invalidate every saved sstate entry
+    required: false
+    default: kirkstone-qemuarm64-v1
+outputs:
+  cache_hit_key:
+    description: Key of the restored sstate entry (empty when nothing was restored)
+    value: ${{ steps.restore.outputs.cache-matched-key }}
+runs:
+  using: composite
+  steps:
+    - name: Free up disk space on GitHub runner
+      shell: bash
+      run: |
+        echo "=== BEFORE CLEANUP ==="
+        df -h / | head -2
+
+        sudo rm -rf /usr/share/dotnet
+        sudo rm -rf /usr/local/lib/android
+        sudo rm -rf /opt/ghc
+        sudo rm -rf /opt/hostedtoolcache/CodeQL
+        sudo rm -rf /opt/hostedtoolcache/PyPy
+        sudo rm -rf /opt/hostedtoolcache/Ruby
+        sudo rm -rf /opt/hostedtoolcache/go
+        sudo rm -rf /opt/hostedtoolcache/node
+        sudo rm -rf /opt/hostedtoolcache/Python
+        sudo rm -rf /opt/hostedtoolcache/stack
+
+        sudo docker image prune -af
+        sudo docker container prune -f
+        sudo docker volume prune -f
+
+        sudo apt-get purge -y llvm-* gcc-* g++ gfortran-* mingw-* golang ruby ruby-* \
+          php* dotnet-* powershell mono-* mysql-* postgresql-* 2>/dev/null || true
+        sudo apt-get autoremove -y
+        sudo apt-get clean
+
+        sudo systemctl stop snapd || true
+        sudo snap remove --purge amazon-linux-agent 2>/dev/null || true
+        sudo snap remove --purge lxd 2>/dev/null || true
+        sudo snap remove --purge core20 2>/dev/null || true
+        sudo snap remove --purge snapd 2>/dev/null || true
+        # Snap revisions are read-only squashfs mounts; unmount before deleting.
+        findmnt -rn -t squashfs -o TARGET | grep '^/snap/' | xargs -r -n1 sudo umount -l || true
+        sudo rm -rf /var/lib/snapd /snap 2>/dev/null || echo "Some /snap paths are still mounted read-only; continuing"
+
+        echo ""
+        echo "=== AFTER CLEANUP ==="
+        df -h / | head -2
+        AVAIL_GB=$(df -BG / | awk 'NR==2 {gsub("G", "", $4); print $4}')
+        echo "Available disk: ${AVAIL_GB} GB (target: >=12 GB)"
+        if (( AVAIL_GB < 12 )); then
+          echo "WARNING: Less than 12 GB available; build may fail."
+        fi
+
+    - name: Set up build environment
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends \
+          gawk wget git diffstat unzip texinfo gcc g++ build-essential \
+          chrpath socat cpio python3 python3-pip python3-pexpect \
+          xz-utils debianutils iputils-ping curl file locales \
+          autoconf automake libtool pkg-config gettext \
+          patch perl bison flex gperf zstd \
+          qemu-system-arm qemu-system-x86 qemu-user-static
+        echo "Build environment ready"
+
+    - name: Clone layers (shallow)
+      shell: bash
+      run: |
+        mkdir -p yocto
+        cd yocto
+        git clone -b kirkstone --depth 1 https://git.yoctoproject.org/git/poky poky
+
+        git clone -b kirkstone --depth 1 \
+          https://github.com/openembedded/meta-openembedded.git meta-openembedded
+        find meta-openembedded -mindepth 1 -maxdepth 1 -type d \
+          ! -name meta-oe ! -name meta-python ! -name meta-networking \
+          -exec rm -rf {} +
+
+        git clone -b 6.4 --depth 1 https://code.qt.io/yocto/meta-qt6.git meta-qt6 \
+          || git clone -b 6.4 --depth 1 https://github.com/meta-qt6/meta-qt6.git meta-qt6
+
+        git clone -b kirkstone --depth 1 \
+          https://github.com/TimesysGit/meta-timesys.git meta-timesys
+
+        for layer in poky meta-openembedded meta-qt6 meta-timesys; do
+          echo "${layer}: $(git -C "${layer}" rev-parse --short HEAD 2>/dev/null || echo n/a) $(du -sh "${layer}" | cut -f1)"
+        done
+
+    - name: Initialize build directory
+      shell: bash
+      env:
+        SPDX_ENABLED: ${{ inputs.spdx_enabled }}
+        VIGILES_ENABLED: ${{ inputs.vigiles_enabled }}
+        BUILDHISTORY_ENABLED: ${{ inputs.buildhistory_enabled }}
+      run: |
+        cd yocto
+        source poky/oe-init-build-env build > /dev/null 2>&1
+        cp ../conf/local.conf.sample conf/local.conf
+        cp ../conf/bblayers.conf.sample conf/bblayers.conf
+
+        {
+          echo "MEDTECH_ENABLE_SPDX = \"${SPDX_ENABLED}\""
+          echo "MEDTECH_ENABLE_VIGILES = \"${VIGILES_ENABLED}\""
+          echo "MEDTECH_ENABLE_BUILDHISTORY = \"${BUILDHISTORY_ENABLED}\""
+        } >> conf/local.conf
+        echo "Optional features: SPDX=${SPDX_ENABLED} Vigiles=${VIGILES_ENABLED} buildhistory=${BUILDHISTORY_ENABLED}"
+
+    - name: Restore sstate cache
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          yocto/sstate-cache
+          yocto/build/cache/hashserv.db
+        key: yocto-sstate-${{ inputs.cache_scope }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          yocto-sstate-${{ inputs.cache_scope }}-
+
+    - name: Record restored sstate objects
+      shell: bash
+      run: |
+        mkdir -p yocto/sstate-cache
+        (cd yocto/sstate-cache && find . -type f | sed 's#^\./##' | sort) > "${RUNNER_TEMP}/sstate-restored.txt"
+        echo "Restored key: ${{ steps.restore.outputs.cache-matched-key || '<none>' }}"
+        echo "Restored objects: $(wc -l < "${RUNNER_TEMP}/sstate-restored.txt") ($(du -sh yocto/sstate-cache | cut -f1))"
+        df -h / | tail -1
