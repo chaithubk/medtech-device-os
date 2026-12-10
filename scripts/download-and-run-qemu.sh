@@ -270,7 +270,7 @@ QEMU_CMD=(
   -drive "id=disk0,file=$ROOTFS,if=none,format=raw"
   -device virtio-blk-pci,drive=disk0,romfile=
   -device virtio-net-pci,netdev=net0,mac=52:54:00:12:34:02,romfile=
-  -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22
+  -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:${MEDTECH_UI_HOST_PORT:-8080}-:8080
   -device qemu-xhci
   -device usb-tablet
   -device usb-kbd
@@ -301,6 +301,7 @@ echo "Memory   : ${MEMORY_MB} MB"
 echo "Mode     : $([[ "$BACKGROUND" -eq 1 ]] && echo background/ssh || echo serial-console)"
 echo "SSH      : ssh -i ~/.ssh/id_medtech -p 2222 medadmin@localhost"
 echo "SCP      : scp -P 2222 file medadmin@localhost:/path/"
+echo "Dashboard: http://localhost:${MEDTECH_UI_HOST_PORT:-8080}/"
 echo "============================================================"
 echo
 
