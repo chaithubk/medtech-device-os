@@ -11,51 +11,61 @@ set -e
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 BUILD_DIR="$PROJECT_ROOT/yocto/build"
-SPDX_DIR="$BUILD_DIR/tmp/deploy/images/qemuarm64/spdx"
+MACHINE="${MACHINE:-qemuarm64}"
+IMG_DIR="$BUILD_DIR/tmp/deploy/images/$MACHINE"
 OUTPUT_DIR="$PROJECT_ROOT/sbom"
 
 echo "=== Processing Yocto SPDX SBOM ==="
 echo ""
 
-if [ ! -d "$SPDX_DIR" ]; then
-    echo "WARNING: SPDX directory not found: $SPDX_DIR"
+if [ ! -d "$IMG_DIR" ]; then
+    echo "WARNING: image deploy directory not found: $IMG_DIR"
     echo "SPDX SBOM will not be included in artifacts."
     exit 0
 fi
 
 mkdir -p "$OUTPUT_DIR"
-echo "Source : $SPDX_DIR"
+echo "Source : $IMG_DIR"
 echo "Output : $OUTPUT_DIR"
 echo ""
 
-# ── Copy SPDX JSON-LD (human-readable) ────────────────────────────────────────
+# kirkstone create-spdx writes the image SBOM next to the image:
+#   <IMAGE_NAME>.spdx.tar.zst    (index + per-recipe/package SPDX 2.2 documents)
+#   <IMAGE_NAME>.spdx.index.json (when present)
+# <IMAGE_LINK_NAME>.spdx.* are symlinks to the same files; copy regular files only.
+IMG_COUNT=0
+while IFS= read -r -d '' f; do
+    cp "$f" "$OUTPUT_DIR/"
+    IMG_COUNT=$((IMG_COUNT + 1))
+done < <(find "$IMG_DIR" -maxdepth 1 -type f \( -name "*.spdx.tar.zst" -o -name "*.spdx.index.json" -o -name "*.spdx.json" \) -print0)
+[ "$IMG_COUNT" -gt 0 ] && echo "  Image SBOM : $IMG_COUNT file(s) copied"
+
+# Legacy layout: an spdx/ subdirectory under the image deploy dir.
 JSON_COUNT=0
-while IFS= read -r -d '' f; do
-    cp "$f" "$OUTPUT_DIR/"
-    JSON_COUNT=$((JSON_COUNT + 1))
-done < <(find "$SPDX_DIR" -maxdepth 2 -name "*.json" -type f -print0)
-[ "$JSON_COUNT" -gt 0 ] && echo "  JSON-LD : $JSON_COUNT file(s) copied"
-
-# ── Copy SPDX RDF/XML (machine-readable) ──────────────────────────────────────
 RDF_COUNT=0
-while IFS= read -r -d '' f; do
-    cp "$f" "$OUTPUT_DIR/"
-    RDF_COUNT=$((RDF_COUNT + 1))
-done < <(find "$SPDX_DIR" -maxdepth 2 \( -name "*.rdf" -o -name "*.rdf.gz" \) -type f -print0)
-[ "$RDF_COUNT" -gt 0 ] && echo "  RDF     : $RDF_COUNT file(s) copied"
-
-# ── Copy compressed SPDX archives ─────────────────────────────────────────────
 ARC_COUNT=0
-while IFS= read -r -d '' f; do
-    cp "$f" "$OUTPUT_DIR/"
-    ARC_COUNT=$((ARC_COUNT + 1))
-done < <(find "$SPDX_DIR" -maxdepth 2 \( -name "*.tar.gz" -o -name "*.tgz" \) -type f -print0)
-[ "$ARC_COUNT" -gt 0 ] && echo "  Archives: $ARC_COUNT file(s) copied"
+SPDX_DIR="$IMG_DIR/spdx"
+if [ -d "$SPDX_DIR" ]; then
+    while IFS= read -r -d '' f; do
+        cp "$f" "$OUTPUT_DIR/"
+        JSON_COUNT=$((JSON_COUNT + 1))
+    done < <(find "$SPDX_DIR" -maxdepth 2 -name "*.json" -type f -print0)
+    while IFS= read -r -d '' f; do
+        cp "$f" "$OUTPUT_DIR/"
+        RDF_COUNT=$((RDF_COUNT + 1))
+    done < <(find "$SPDX_DIR" -maxdepth 2 \( -name "*.rdf" -o -name "*.rdf.gz" \) -type f -print0)
+    while IFS= read -r -d '' f; do
+        cp "$f" "$OUTPUT_DIR/"
+        ARC_COUNT=$((ARC_COUNT + 1))
+    done < <(find "$SPDX_DIR" -maxdepth 2 \( -name "*.tar.gz" -o -name "*.tgz" -o -name "*.tar.zst" \) -type f -print0)
+    LEGACY=$((JSON_COUNT + RDF_COUNT + ARC_COUNT))
+    [ "$LEGACY" -gt 0 ] && echo "  Legacy spdx/: $LEGACY file(s) copied"
+fi
 
 # ── Summary ───────────────────────────────────────────────────────────────────
-TOTAL=$((JSON_COUNT + RDF_COUNT + ARC_COUNT))
+TOTAL=$((IMG_COUNT + JSON_COUNT + RDF_COUNT + ARC_COUNT))
 if [ "$TOTAL" -eq 0 ]; then
-    echo "WARNING: No SPDX files found under $SPDX_DIR"
+    echo "WARNING: No SPDX files found under $IMG_DIR"
     echo "Ensure INHERIT += \"create-spdx\" is set in local.conf."
     exit 0
 fi

@@ -21,7 +21,7 @@ find "$stats_root" -mindepth 2 -maxdepth 2 -type f -name 'do_*' -print0 \
       secs="$(grep -m1 -E '^Elapsed time:' "$f" | awk '{print $3}')"
       [[ -n "$secs" ]] && printf '%s %s %s\n' "$secs" "$(basename "$(dirname "$f")")" "$(basename "$f")"
     done \
-  | sort -rn | head -n "$TOP_N" \
+  | sort -rn | awk -v n="$TOP_N" 'NR <= n' \
   | awk '{printf "| %.0f | %s | %s |\n", $1, $2, $3}'
 
 real=$(find "$stats_root" -mindepth 2 -maxdepth 2 -type f -name 'do_*' ! -name '*_setscene' | wc -l)

@@ -1,11 +1,11 @@
 DESCRIPTION = "MedTech Edge Analytics - Sepsis detection service"
 LICENSE = "CLOSED"
-PV = "2.2.0"
+PV = "2.3.0"
 
 inherit systemd
 
-# v2.2.0 (matches medtech-platform docker-compose.yml)
-SRCREV = "08f396f844ba393de90904c4a3c0ac66a6d12133"
+# v2.3.0: 20-feature int8 model, tflite_runtime loader, status topic
+SRCREV = "e99f2c14b89e0e8d7504d86db694f76fe4258b81"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-edge-analytics.git;protocol=https;branch=main \
     file://medtech-edge-analytics.service \
@@ -28,10 +28,12 @@ SYSTEMD_SERVICE:${PN} = "medtech-edge-analytics.service"
 SYSTEMD_AUTO_ENABLE:${PN} = "enable"
 
 do_install() {
-    # Install Python Application
+    # Install the runtime only: the service package (src/) and the vendored
+    # contract metadata it resolves relative to the repo root (contracts/).
+    # Training scripts, tests and CI tooling stay out of the image; they pull
+    # in interpreters (e.g. /bin/bash for train_model.sh) the image does not ship.
     install -d ${D}/opt/medtech/edge-analytics
-    cp -r ${S}/* ${D}/opt/medtech/edge-analytics/
-    rm -rf ${D}/opt/medtech/edge-analytics/.git
+    cp -r ${S}/src ${S}/contracts ${D}/opt/medtech/edge-analytics/
     find ${D}/opt/medtech/edge-analytics -name "*.py" -exec chmod 0755 {} \;
 
     # Install Model (Matches MODEL_PATH in .env)
