@@ -96,7 +96,6 @@ bblayers_ready() {
         && grep -Fq '${TOPDIR}/../meta-openembedded/meta-oe' "$file" \
         && grep -Fq '${TOPDIR}/../meta-openembedded/meta-python' "$file" \
         && grep -Fq '${TOPDIR}/../meta-openembedded/meta-networking' "$file" \
-        && grep -Fq '${TOPDIR}/../meta-qt6' "$file" \
         && grep -Fq '${TOPDIR}/../meta-timesys' "$file" \
         && grep -Fq '${TOPDIR}/../meta-medtech' "$file"
 }
@@ -104,7 +103,6 @@ bblayers_ready() {
 ensure_local_build_setup() {
     if [ ! -f "$OE_INIT" ] \
         || [ ! -d "$PROJECT_ROOT/yocto/meta-openembedded" ] \
-        || [ ! -d "$PROJECT_ROOT/yocto/meta-qt6" ] \
         || [ ! -d "$PROJECT_ROOT/yocto/meta-timesys" ] \
         || [ ! -f "$BUILD_DIR/conf/local.conf" ] \
         || ! bblayers_ready; then

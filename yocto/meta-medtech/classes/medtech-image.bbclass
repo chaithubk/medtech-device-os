@@ -42,16 +42,6 @@ MEDTECH_MQTT_PKGS = " \
     python3-paho-mqtt \
 "
 
-# Qt6 stack for clinician UI (offscreen/headless-friendly)
-MEDTECH_QT6_PKGS = " \
-    qtbase \
-    qtdeclarative \
-    qtmqtt \
-    qtsvg \
-    fontconfig \
-    freetype \
-"
-
 # ML runtime only
 MEDTECH_ML_PKGS = " \
     tensorflow-lite \
@@ -69,7 +59,6 @@ IMAGE_INSTALL:append = " \
     ${MEDTECH_CORE_PKGS} \
     ${MEDTECH_PYTHON_PKGS} \
     ${MEDTECH_MQTT_PKGS} \
-    ${MEDTECH_QT6_PKGS} \
     ${MEDTECH_SERVICES} \
     ${MEDTECH_ML_PKGS} \
 "

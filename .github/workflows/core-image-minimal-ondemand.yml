@@ -140,14 +140,6 @@ jobs:
             ! -name meta-networking \
             -exec rm -rf {} +
 
-      - name: Clone meta-qt6
-        run: |
-          cd yocto
-          git clone -b 6.4 --depth 1 \
-            https://code.qt.io/yocto/meta-qt6.git meta-qt6 \
-            || git clone -b 6.4 --depth 1 \
-              https://github.com/meta-qt6/meta-qt6.git meta-qt6
-
       - name: Clone meta-timesys
         run: |
           cd yocto

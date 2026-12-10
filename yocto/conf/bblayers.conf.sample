@@ -5,7 +5,6 @@ BBLAYERS ?= " \
   ${TOPDIR}/../meta-openembedded/meta-oe \
   ${TOPDIR}/../meta-openembedded/meta-python \
   ${TOPDIR}/../meta-openembedded/meta-networking \
-  ${TOPDIR}/../meta-qt6 \
   ${TOPDIR}/../meta-timesys \
   ${TOPDIR}/../meta-medtech \
 "

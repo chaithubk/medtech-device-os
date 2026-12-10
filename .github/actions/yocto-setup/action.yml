@@ -94,13 +94,10 @@ runs:
           ! -name meta-oe ! -name meta-python ! -name meta-networking \
           -exec rm -rf {} +
 
-        git clone -b 6.4 --depth 1 https://code.qt.io/yocto/meta-qt6.git meta-qt6 \
-          || git clone -b 6.4 --depth 1 https://github.com/meta-qt6/meta-qt6.git meta-qt6
-
         git clone -b kirkstone --depth 1 \
           https://github.com/TimesysGit/meta-timesys.git meta-timesys
 
-        for layer in poky meta-openembedded meta-qt6 meta-timesys; do
+        for layer in poky meta-openembedded meta-timesys; do
           echo "${layer}: $(git -C "${layer}" rev-parse --short HEAD 2>/dev/null || echo n/a) $(du -sh "${layer}" | cut -f1)"
         done
 

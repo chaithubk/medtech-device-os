@@ -32,7 +32,6 @@ bblayers_needs_refresh() {
     grep -Fq '${TOPDIR}/../meta-openembedded/meta-oe' "$file" \
         && grep -Fq '${TOPDIR}/../meta-openembedded/meta-python' "$file" \
         && grep -Fq '${TOPDIR}/../meta-openembedded/meta-networking' "$file" \
-        && grep -Fq '${TOPDIR}/../meta-qt6' "$file" \
         && grep -Fq '${TOPDIR}/../meta-timesys' "$file" \
         && grep -Fq '${TOPDIR}/../meta-medtech' "$file"
 }
@@ -111,31 +110,11 @@ CONNECTIVITY_CHECK_URIS = "https://github.com/"
 EOF
 fi
 
-if ! grep -q '^QT_GIT_PROTOCOL = "https"' conf/local.conf; then
-    cat <<'EOF' >> conf/local.conf
-
-# Local-only: keep git:// URL form for bitbake git fetcher, but force
-# transport over HTTPS to avoid blocked git:// traffic.
-QT_GIT_PROTOCOL = "https"
-EOF
-fi
-
 if ! grep -Eq '(^|\s)INHERIT\s*\+\=\s*"[^"]*\bvigiles\b' conf/local.conf; then
     cat <<'EOF' >> conf/local.conf
 
 # Timesys Vigiles SBOM assessment (free tier)
 INHERIT += "vigiles"
-EOF
-fi
-
-if ! grep -q 'git://code.qt.io/qt/(.*)' conf/local.conf; then
-    cat <<'EOF' >> conf/local.conf
-
-# Local-only: if code.qt.io is blocked or has TLS chain issues, fall back to
-# the official Qt GitHub mirror for qt/* repositories.
-PREMIRRORS:append = " \
-git://code.qt.io/qt/(.*) git://github.com/qt/\1;protocol=https \n \
-"
 EOF
 fi
 

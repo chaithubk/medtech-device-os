@@ -59,7 +59,6 @@ meta-medtech/
 │   └── core-image-medtech/
 │       └── core-image-medtech.bb  # Full image definition (IMAGE_INSTALL)
 │
-├── recipes-qt/                  # Qt6-specific configuration appends
 │
 ├── recipes-services/            # Medtech application services
 │   ├── medtech-vitals-publisher/
@@ -100,7 +99,7 @@ Key packages installed:
 - `mosquitto` — MQTT broker
 - `medtech-vitals-publisher` — patient vitals simulator
 - `medtech-edge-analytics` — TFLite sepsis detection
-- `medtech-clinician-ui` — Qt6 dashboard (headless)
+- `medtech-clinician-ui` — web dashboard (MQTT + HTTP/SSE)
 - `openssh` — SSH server
 - `medtech-system` — base system config
 
@@ -123,9 +122,9 @@ TFLite-based service that subscribes to vitals and publishes sepsis risk scores.
 
 ### `medtech-clinician-ui` (recipes-services)
 
-Qt6 dashboard that displays vitals and predictions. Runs headless/offscreen in QEMU.
+Python service that subscribes to vitals and serves a dashboard on port 8080 over Server-Sent Events. Open it from a browser on the host (QEMU) or the device network.
 
-- **Runtime deps:** Qt6 libraries
+- **Runtime deps:** python3, python3-paho-mqtt, python3-jsonschema (already in the image)
 - **MQTT input:** `medtech/vitals/latest`, `medtech/predictions/sepsis`
 - **Systemd service:** auto-starts after edge analytics
 
@@ -217,7 +216,6 @@ Declared in `conf/layer.conf`:
 | `core` | Poky/OE-Core | Base Linux, kernel, systemd, Python3, OpenSSH |
 | `openembedded-layer` | meta-oe | Mosquitto, extended Python packages |
 | `networking-layer` | meta-networking | Network tools and socket libraries |
-| `qt6-layer` | meta-qt6 | Qt6 framework for medtech-clinician-ui |
 
 ---
 
