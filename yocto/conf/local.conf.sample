@@ -43,11 +43,12 @@ DISTRO_FEATURES:remove = "alsa pcmcia usbgadget usbhost nfs"
 DL_DIR = "${TOPDIR}/../downloads"
 SSTATE_DIR = "${TOPDIR}/../sstate-cache"
 
-# Yocto upstream public sstate mirror — massive CI speedup for poky/oe-core/meta-qt6
-# recipes (custom medtech recipes will simply miss and fall through to local build).
-# Override with empty string in air-gapped environments.
-SSTATE_MIRRORS ?= "\
-    file://.* http://sstate.yoctoproject.org/all/PATH;downloadfilename=PATH \n"
+# No public sstate mirror. sstate.yoctoproject.org does not serve this kirkstone
+# configuration: CI run 48473712156 (with BB_HASHSERVE_UPSTREAM set) reported
+# "Sstate summary: Wanted 1785 ... Mirrors 0 Missed 1785 (0% match)", and each
+# availability check cost ~4 minutes. CI reuses its own sstate instead
+# (.github/actions/yocto-setup / yocto-sstate-save).
+SSTATE_MIRRORS ?= ""
 
 # Source pre-mirror — let CI consume already-fetched tarballs first to avoid
 # rate-limit / availability flakes on upstream repos.
@@ -78,6 +79,11 @@ DISABLE_STATIC = " --disable-static"
 # Do NOT install development packages (-dev, -staticdev) by default
 # This prevents BitBake from building unnecessary development dependencies
 DISTRO_FEATURES:remove = "api-documentation doc"
+
+# No package tests: ptest packages never ship in the image, and building them is
+# the single most expensive task in CI (qtbase do_install_ptest_base: 5838 s in
+# run 48473712156).
+DISTRO_FEATURES:remove = "ptest"
 
 # Debug and diagnostic tools — exclude from production image
 # Trim BAD_RECOMMENDATIONS that sneak in via packagegroup-base and systemd defaults
@@ -115,13 +121,7 @@ BB_STRICT_CHECKSUM = "1"
 # Abort when disk is critically low so workflow fails early and clearly
 BB_DISKMON_DIRS = "ABORT,${TMPDIR},100M,100K"
 
-# Hash equivalence: local server in-process. On its own it makes the public
-# SSTATE_MIRRORS above unusable: BitBake warns "You are using a local hash
-# equivalence server but have configured an sstate mirror ... no sstate will
-# match from the mirror", and gcc, glibc and qemu-native rebuild from source.
-# CI (.github/actions/yocto-setup) appends
-#   BB_HASHSERVE_UPSTREAM = "hashserv.yoctoproject.org:8686"
-# when the host is reachable. Local developers can add the same line.
+# Hash equivalence: local server in-process (persisted with the CI sstate cache).
 BB_HASHSERVE = "auto"
 
 # Per-task timing under tmp/buildstats; CI publishes the slowest tasks

@@ -1,8 +1,8 @@
 name: Yocto build setup
 description: >-
   Prepare a GitHub-hosted runner for a kirkstone build: free disk, install host
-  tools, clone layers, initialise yocto/build, enable the public hash-equivalence
-  upstream, and restore the sstate cache saved by trusted main builds.
+  tools, clone layers, initialise yocto/build, and restore the sstate cache
+  saved by trusted main builds.
 inputs:
   spdx_enabled:
     description: MEDTECH_ENABLE_SPDX value
@@ -122,17 +122,6 @@ runs:
           echo "MEDTECH_ENABLE_BUILDHISTORY = \"${BUILDHISTORY_ENABLED}\""
         } >> conf/local.conf
         echo "Optional features: SPDX=${SPDX_ENABLED} Vigiles=${VIGILES_ENABLED} buildhistory=${BUILDHISTORY_ENABLED}"
-
-        # SSTATE_MIRRORS only matches when the local hash-equivalence server can map
-        # task hashes to the ones the Yocto autobuilder published. Without an upstream,
-        # BitBake warns that "no sstate will match from the mirror" and every native
-        # and cross toolchain recipe is rebuilt from source.
-        if timeout 10 bash -c 'exec 3<>/dev/tcp/hashserv.yoctoproject.org/8686' 2>/dev/null; then
-          echo 'BB_HASHSERVE_UPSTREAM = "hashserv.yoctoproject.org:8686"' >> conf/local.conf
-          echo "Hash-equivalence upstream enabled: hashserv.yoctoproject.org:8686"
-        else
-          echo "::warning::hashserv.yoctoproject.org:8686 unreachable; public sstate mirror hits will be limited."
-        fi
 
     - name: Restore sstate cache
       id: restore
