@@ -81,7 +81,7 @@ The `conf/layer.conf` file registers the layer with BitBake. Key settings:
 |---|---|---|
 | `BBFILE_PRIORITY` | 6 | Higher than OE layers (5); our appends win |
 | `LAYERDEPENDS` | core, openembedded-layer, networking-layer, qt6-layer | Required layers |
-| `LAYERSERIES_COMPAT` | kirkstone langdale scarthgap | Yocto versions supported |
+| `LAYERSERIES_COMPAT` | scarthgap | Yocto versions supported |
 
 See the file itself (`yocto/meta-medtech/conf/layer.conf`) for detailed comments
 on each setting.

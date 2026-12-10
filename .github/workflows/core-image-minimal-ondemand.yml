@@ -118,20 +118,20 @@ jobs:
             chrpath socat cpio python3 python3-pip python3-pexpect \
             xz-utils debianutils iputils-ping curl file locales \
             autoconf automake libtool pkg-config gettext \
-            patch perl bison flex gperf \
+            patch perl bison flex gperf zstd lz4 \
             qemu-system-arm qemu-system-x86 qemu-user-static
           echo "Build environment ready"
 
-      - name: Clone Poky kirkstone (shallow)
+      - name: Clone Poky scarthgap (shallow)
         run: |
           mkdir -p yocto
           cd yocto
-          git clone -b kirkstone --depth 1 https://git.yoctoproject.org/git/poky poky
+          git clone -b scarthgap --depth 1 https://git.yoctoproject.org/git/poky poky
 
       - name: Clone meta-openembedded (keep essential sublayers only)
         run: |
           cd yocto
-          git clone -b kirkstone --depth 1 \
+          git clone -b scarthgap --depth 1 \
             https://github.com/openembedded/meta-openembedded.git meta-openembedded
 
           find meta-openembedded -mindepth 1 -maxdepth 1 -type d \
@@ -143,7 +143,7 @@ jobs:
       - name: Clone meta-timesys
         run: |
           cd yocto
-          git clone -b kirkstone --depth 1 \
+          git clone -b scarthgap --depth 1 \
             https://github.com/TimesysGit/meta-timesys.git meta-timesys
 
       - name: Configure Vigiles key file

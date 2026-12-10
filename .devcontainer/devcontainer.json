@@ -81,7 +81,7 @@
     "PATH": "/workspace/scripts:${containerEnv:PATH}",
     "DOCKER_HOST": "unix:///var/run/docker.sock",
     // Yocto build configuration defaults — referenced by setup scripts.
-    "YOCTO_BRANCH": "kirkstone",
+    "YOCTO_BRANCH": "scarthgap",
     "MACHINE": "qemuarm64",
     "DISTRO": "poky",
     // Ensure Python output (e.g., vitals publisher logs) is not buffered.

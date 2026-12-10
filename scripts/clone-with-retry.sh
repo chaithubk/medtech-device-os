@@ -11,6 +11,7 @@ YOCTO_DIR="$PROJECT_ROOT/yocto"
 
 # ── Configuration ─────────────────────────────────────────────────────────────
 MAX_RETRIES=3
+YOCTO_BRANCH="${YOCTO_BRANCH:-scarthgap}"
 INITIAL_DELAY=5          # seconds before first retry
 BACKOFF_MULTIPLIER=2     # each retry waits 2x longer
 
@@ -66,12 +67,12 @@ clone_with_retry() {
 if ! clone_with_retry \
         "poky" \
         "https://git.yoctoproject.org/git/poky" \
-        "kirkstone"; then
+        "${YOCTO_BRANCH}"; then
     echo "   Primary URL failed — trying GitHub mirror..."
     clone_with_retry \
         "poky" \
         "https://github.com/yoctoproject/poky.git" \
-        "kirkstone" || {
+        "${YOCTO_BRANCH}" || {
         echo "   FAIL: poky could not be cloned from either source"
         exit 1
     }
@@ -83,13 +84,13 @@ fi
 clone_with_retry \
     "meta-openembedded" \
     "https://github.com/openembedded/meta-openembedded.git" \
-    "kirkstone"
+    "${YOCTO_BRANCH}"
 
 # meta-timesys (Vigiles SBOM assessment layer)
 clone_with_retry \
     "meta-timesys" \
     "https://github.com/TimesysGit/meta-timesys.git" \
-    "kirkstone"
+    "${YOCTO_BRANCH}"
 
 # meta-medtech (our custom layer — already in the workspace checkout)
 if [ ! -d "$YOCTO_DIR/meta-medtech" ]; then

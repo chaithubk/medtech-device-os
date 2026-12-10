@@ -40,11 +40,11 @@ lifecycle.
 |---|---|
 | Architecture | ARM64 (aarch64) |
 | Yocto machine | `qemuarm64` |
-| Yocto release | kirkstone (LTS) |
+| Yocto release | scarthgap 5.0 (LTS) |
 | CPU emulated | Cortex-A57 (4 cores) |
 | Memory (QEMU) | 256 MB (configurable) |
 | Root filesystem | ext4, ~512 MB |
-| Kernel | Linux (from Poky kirkstone) |
+| Kernel | Linux (from Poky scarthgap) |
 | Init system | systemd |
 
 ---
@@ -81,7 +81,7 @@ lifecycle.
 │  └──────────────────────────────────────────────────────┘   │
 │                                                             │
 │  ┌──────────────────────────────────────────────────────┐   │
-│  │              OS Layer (Yocto/Poky kirkstone)         │   │
+│  │              OS Layer (Yocto/Poky scarthgap)         │   │
 │  │  systemd • busybox • Python 3 • OpenSSH              │   │
 │  └──────────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────┘
@@ -150,7 +150,7 @@ Host (Ubuntu 22.04)
     └── /workspace
         ├── scripts/bitbake  ← wrapper (root→builder, env setup)
         ├── yocto/
-        │   ├── poky/           ← Yocto/Poky (kirkstone)
+        │   ├── poky/           ← Yocto/Poky (scarthgap)
         │   ├── meta-openembedded/  ← OE layers
         │   ├── meta-qt6/       ← Qt6 layer
         │   ├── meta-medtech/   ← our custom layer
@@ -161,7 +161,7 @@ Host (Ubuntu 22.04)
         │       │   └── local.conf    (generated from sample)
         │       └── tmp/
         │           └── deploy/images/qemuarm64/
-        │               ├── core-image-medtech-qemuarm64.ext4
+        │               ├── core-image-medtech-qemuarm64.rootfs.ext4
         │               └── Image-qemuarm64.bin
         └── artifacts/          ← packaged release bundle
             ├── *-bundle.tar.gz

@@ -29,7 +29,7 @@ echo "Source : $IMG_DIR"
 echo "Output : $OUTPUT_DIR"
 echo ""
 
-# kirkstone create-spdx writes the image SBOM next to the image:
+# create-spdx (SPDX 2.2 on kirkstone and scarthgap) writes the image SBOM next to the image:
 #   <IMAGE_NAME>.spdx.tar.zst    (index + per-recipe/package SPDX 2.2 documents)
 #   <IMAGE_NAME>.spdx.index.json (when present)
 # <IMAGE_LINK_NAME>.spdx.* are symlinks to the same files; copy regular files only.

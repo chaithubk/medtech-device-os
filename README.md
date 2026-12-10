@@ -1,7 +1,7 @@
 # MedTech Device OS
 
 Embedded Linux distribution for a medical IoT reference device, built with Yocto
-Project (kirkstone) for ARM64.
+Project (scarthgap 5.0 LTS) for ARM64.
 
 This README is a quick orientation page. Detailed implementation and operations
 guidance live under `docs/`.

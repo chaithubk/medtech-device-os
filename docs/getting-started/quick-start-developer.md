@@ -144,10 +144,10 @@ shutdown -h now
 
 ```bash
 # List all packages in the built image
-cat yocto/build/tmp/deploy/images/qemuarm64/core-image-medtech-qemuarm64.manifest
+cat yocto/build/tmp/deploy/images/qemuarm64/core-image-medtech-qemuarm64.rootfs.manifest
 
 # Check image size
-ls -lh yocto/build/tmp/deploy/images/qemuarm64/core-image-medtech-qemuarm64.ext4
+ls -lh yocto/build/tmp/deploy/images/qemuarm64/core-image-medtech-qemuarm64.rootfs.ext4
 ```
 
 ### Generate SBOM

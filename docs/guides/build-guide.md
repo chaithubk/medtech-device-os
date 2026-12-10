@@ -20,7 +20,7 @@ Complete instructions for building MedTech Device OS from source.
 
 ## Overview
 
-MedTech Device OS uses the [Yocto Project](https://www.yoctoproject.org/) build system (kirkstone release)
+MedTech Device OS uses the [Yocto Project](https://www.yoctoproject.org/) build system (scarthgap 5.0 LTS release)
 to produce an embedded Linux image for ARM64 (`qemuarm64` machine).
 
 The build requires:
@@ -91,10 +91,9 @@ chown -R builder:builder /workspace
 
 ```bash
 cd yocto
-git clone -b kirkstone --depth 1 https://git.yoctoproject.org/git/poky poky
-git clone -b kirkstone --depth 1 https://github.com/openembedded/meta-openembedded.git meta-openembedded
-git clone -b 6.4 --depth 1 https://code.qt.io/yocto/meta-qt6.git meta-qt6
-git clone -b kirkstone --depth 1 https://github.com/TimesysGit/meta-timesys.git meta-timesys
+git clone -b scarthgap --depth 1 https://git.yoctoproject.org/git/poky poky
+git clone -b scarthgap --depth 1 https://github.com/openembedded/meta-openembedded.git meta-openembedded
+git clone -b scarthgap --depth 1 https://github.com/TimesysGit/meta-timesys.git meta-timesys
 ```
 
 ### 4. Initialize build environment
@@ -134,7 +133,7 @@ The full MedTech Device OS image with all services:
 bitbake core-image-medtech
 ```
 
-**Output:** `yocto/build/tmp/deploy/images/qemuarm64/core-image-medtech-qemuarm64.ext4`
+**Output:** `yocto/build/tmp/deploy/images/qemuarm64/core-image-medtech-qemuarm64.rootfs.ext4`
 
 ### `core-image-minimal` (CI sanity check)
 
@@ -203,8 +202,8 @@ After a successful build, artifacts are in:
 
 ```
 yocto/build/tmp/deploy/images/qemuarm64/
-├── core-image-medtech-qemuarm64.ext4          # Root filesystem
-├── core-image-medtech-qemuarm64.manifest      # Package list
+├── core-image-medtech-qemuarm64.rootfs.ext4   # Root filesystem
+├── core-image-medtech-qemuarm64.rootfs.manifest # Package list
 ├── Image-qemuarm64.bin                        # Kernel image
 └── core-image-medtech-qemuarm64.qemuboot.conf # QEMU boot config
 ```

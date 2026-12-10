@@ -34,7 +34,7 @@ stack, system configuration, and the final image that runs on `qemuarm64`.
 |---|---|
 | Layer name | `meta-medtech` |
 | BitBake priority | 6 (above OE layers at 5) |
-| Yocto compatibility | kirkstone, langdale, scarthgap |
+| Yocto compatibility | scarthgap |
 | Machine | `qemuarm64` (QEMU ARM64) |
 | Distro | `poky` |
 
@@ -221,10 +221,9 @@ Declared in `conf/layer.conf`:
 
 ## Compatibility
 
-This layer is tested with:
-- **kirkstone** — current production release (LTS)
-- **langdale** — forward compatibility
-- **scarthgap** — next LTS (migration path)
+This layer targets **scarthgap** (Yocto 5.0 LTS, supported until April 2028).
+kirkstone support was dropped when it reached end of life
+in April 2026.
 
 When upgrading the Yocto release:
 1. Test all recipes build cleanly

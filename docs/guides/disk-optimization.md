@@ -117,7 +117,7 @@ opkg list-installed | grep -E "(pip|wget|nano|htop|mesa|gcc|gdb)"
 # Should return nothing
 
 # Check image size:
-ls -lh tmp/deploy/images/qemuarm64/core-image-medtech-qemuarm64.ext4
+ls -lh tmp/deploy/images/qemuarm64/core-image-medtech-qemuarm64.rootfs.ext4
 ```
 
 ---

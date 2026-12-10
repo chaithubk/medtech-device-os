@@ -41,11 +41,16 @@ DISTRO_FEATURES:append = " ipv4 ipv6"
 # - nfs: network filesystem support (not needed for edge device)
 DISTRO_FEATURES:remove = "alsa pcmcia usbgadget usbhost nfs"
 
+# paho-mqtt 2.x changed the callback API; vitals-publisher and edge-analytics
+# pin paho-mqtt>=1.6.1,<2.0.0. Keep meta-medtech's 1.6.1 recipe ahead of
+# meta-python's newer one.
+PREFERRED_VERSION_python3-paho-mqtt = "1.6.1"
+
 # Downloads and sstate cache
 DL_DIR = "${TOPDIR}/../downloads"
 SSTATE_DIR = "${TOPDIR}/../sstate-cache"
 
-# No public sstate mirror. sstate.yoctoproject.org does not serve this kirkstone
+# No public sstate mirror. sstate.yoctoproject.org did not serve the previous kirkstone
 # configuration: CI run 48473712156 (with BB_HASHSERVE_UPSTREAM set) reported
 # "Sstate summary: Wanted 1785 ... Mirrors 0 Missed 1785 (0% match)", and each
 # availability check cost ~4 minutes. CI reuses its own sstate instead
