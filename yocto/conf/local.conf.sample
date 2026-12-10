@@ -20,10 +20,10 @@ IMAGE_FEATURES += "ssh-server-openssh"
 EXTRA_IMAGE_FEATURES = ""
 IMAGE_FEATURES:remove = "debug-tweaks dbg-pkgs dev-pkgs tools-debug tools-profile tools-sdk"
 
-# Systemd as init manager
-DISTRO_FEATURES:append = " systemd"
-VIRTUAL-RUNTIME_init_manager = "systemd"
-VIRTUAL-RUNTIME_initscripts = ""
+# Systemd as init manager. On scarthgap systemd requires the usrmerge distro
+# feature; INIT_MANAGER (conf/distro/include/init-manager-systemd.inc) adds
+# systemd + usrmerge and sets the VIRTUAL-RUNTIME init variables.
+INIT_MANAGER = "systemd"
 
 # No GPU stack: the clinician UI is served over HTTP. A Stage 2 local panel
 # renders with LVGL on DRM dumb buffers, which needs neither OpenGL nor Wayland.
@@ -126,7 +126,7 @@ BB_STRICT_CHECKSUM = "1"
 # ============================================================
 
 # Abort when disk is critically low so workflow fails early and clearly
-BB_DISKMON_DIRS = "ABORT,${TMPDIR},100M,100K"
+BB_DISKMON_DIRS = "HALT,${TMPDIR},100M,100K"
 
 # Hash equivalence: local server in-process (persisted with the CI sstate cache).
 BB_HASHSERVE = "auto"
