@@ -1,15 +1,11 @@
 name: Smart Device OS Build
 
 on:
+  # No path filter on pull_request: required status checks must report on
+  # every PR, including docs-only ones. detect-changes decides whether the
+  # recipe check or the image build runs.
   pull_request:
     branches: [ main ]
-    paths:
-      - 'yocto/**'
-      - 'scripts/**'
-      - 'tests/**'
-      - '.github/actions/**'
-      - '.github/workflows/**'
-      - '.github/actions/*'
   push:
     branches: [ main ]
     paths:
