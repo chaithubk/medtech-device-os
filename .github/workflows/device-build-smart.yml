@@ -580,7 +580,7 @@ jobs:
 
       - name: Verify image was built
         run: |
-          IMAGE="yocto/build/tmp/deploy/images/qemuarm64/${CI_BUILD_IMAGE}-qemuarm64.ext4"
+          IMAGE="yocto/build/tmp/deploy/images/qemuarm64/${CI_BUILD_IMAGE}-qemuarm64.rootfs.ext4"
           if [ -f "$IMAGE" ]; then
             SIZE=$(du -sh "$IMAGE" | cut -f1)
             echo "Image built successfully: $SIZE"
@@ -592,7 +592,7 @@ jobs:
 
       - name: Enforce no debug/dev packages in final image
         run: |
-          MANIFEST="yocto/build/tmp/deploy/images/qemuarm64/${CI_BUILD_IMAGE}-qemuarm64.manifest"
+          MANIFEST="yocto/build/tmp/deploy/images/qemuarm64/${CI_BUILD_IMAGE}-qemuarm64.rootfs.manifest"
           if [ ! -f "$MANIFEST" ]; then
             echo "Manifest not found: $MANIFEST"
             exit 1

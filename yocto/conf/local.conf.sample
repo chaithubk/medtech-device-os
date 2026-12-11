@@ -20,10 +20,10 @@ IMAGE_FEATURES += "ssh-server-openssh"
 EXTRA_IMAGE_FEATURES = ""
 IMAGE_FEATURES:remove = "debug-tweaks dbg-pkgs dev-pkgs tools-debug tools-profile tools-sdk"
 
-# Systemd as init manager
-DISTRO_FEATURES:append = " systemd"
-VIRTUAL-RUNTIME_init_manager = "systemd"
-VIRTUAL-RUNTIME_initscripts = ""
+# Systemd as init manager. On scarthgap systemd requires the usrmerge distro
+# feature; INIT_MANAGER (conf/distro/include/init-manager-systemd.inc) adds
+# systemd + usrmerge and sets the VIRTUAL-RUNTIME init variables.
+INIT_MANAGER = "systemd"
 
 # No GPU stack: the clinician UI is served over HTTP. A Stage 2 local panel
 # renders with LVGL on DRM dumb buffers, which needs neither OpenGL nor Wayland.
@@ -41,11 +41,16 @@ DISTRO_FEATURES:append = " ipv4 ipv6"
 # - nfs: network filesystem support (not needed for edge device)
 DISTRO_FEATURES:remove = "alsa pcmcia usbgadget usbhost nfs"
 
+# paho-mqtt 2.x changed the callback API; vitals-publisher and edge-analytics
+# pin paho-mqtt>=1.6.1,<2.0.0. Keep meta-medtech's 1.6.1 recipe ahead of
+# meta-python's newer one.
+PREFERRED_VERSION_python3-paho-mqtt = "1.6.1"
+
 # Downloads and sstate cache
 DL_DIR = "${TOPDIR}/../downloads"
 SSTATE_DIR = "${TOPDIR}/../sstate-cache"
 
-# No public sstate mirror. sstate.yoctoproject.org does not serve this kirkstone
+# No public sstate mirror. sstate.yoctoproject.org did not serve the previous kirkstone
 # configuration: CI run 48473712156 (with BB_HASHSERVE_UPSTREAM set) reported
 # "Sstate summary: Wanted 1785 ... Mirrors 0 Missed 1785 (0% match)", and each
 # availability check cost ~4 minutes. CI reuses its own sstate instead
@@ -121,7 +126,7 @@ BB_STRICT_CHECKSUM = "1"
 # ============================================================
 
 # Abort when disk is critically low so workflow fails early and clearly
-BB_DISKMON_DIRS = "ABORT,${TMPDIR},100M,100K"
+BB_DISKMON_DIRS = "HALT,${TMPDIR},100M,100K"
 
 # Hash equivalence: local server in-process (persisted with the CI sstate cache).
 BB_HASHSERVE = "auto"

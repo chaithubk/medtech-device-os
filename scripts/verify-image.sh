@@ -69,7 +69,7 @@ PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 YOCTO_ROOT="$PROJECT_ROOT/yocto"
 BUILD_DIR="$YOCTO_ROOT/build"
 DEPLOY_DIR="$BUILD_DIR/tmp/deploy/images/qemuarm64"
-MANIFEST="$DEPLOY_DIR/core-image-medtech-qemuarm64.manifest"
+MANIFEST="$DEPLOY_DIR/core-image-medtech-qemuarm64.rootfs.manifest"
 
 
 run_python_sanity_check() {

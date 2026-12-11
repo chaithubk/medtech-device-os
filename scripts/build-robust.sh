@@ -77,7 +77,7 @@ BUILD_MIN=$(( (BUILD_END - BUILD_START) / 60 ))
 echo ""
 echo "========================================="
 
-IMAGE="tmp/deploy/images/qemuarm64/core-image-medtech-qemuarm64.ext4"
+IMAGE="tmp/deploy/images/qemuarm64/core-image-medtech-qemuarm64.rootfs.ext4"
 
 if [ "$BITBAKE_EXIT" -eq 0 ] && [ -f "$IMAGE" ]; then
     SIZE=$(du -sh "$IMAGE" | cut -f1)

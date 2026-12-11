@@ -83,15 +83,14 @@ Python, CodeQL) and Docker images to reclaim ~12–15 GB.
 ### Set up build environment
 
 Installs the Yocto host dependencies via `apt-get`. These are the standard
-Ubuntu packages required by Poky/kirkstone.
+Ubuntu packages required by Poky/scarthgap.
 
 ### Clone Yocto layers
 
 Clones four layers with `--depth 1` (shallow) to minimize download time:
-- `poky` (kirkstone) — Yocto/OE build system
-- `meta-openembedded` (kirkstone) — Extended package set
-- `meta-qt6` (6.4) — Qt6 framework
-- `meta-timesys` (kirkstone) — Vigiles SBOM assessment integration
+- `poky` (scarthgap) — Yocto/OE build system
+- `meta-openembedded` (scarthgap) — Extended package set
+- `meta-timesys` (scarthgap) — Vigiles SBOM assessment integration
 
 For `meta-openembedded`, only the three required sublayers are kept
 (`meta-oe`, `meta-python`, `meta-networking`); others are deleted to save space.

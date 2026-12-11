@@ -52,7 +52,7 @@ bitbake medtech-system
 bitbake core-image-medtech
 ```
 - [ ] Completes (60–120 min first run)
-- [ ] `.ext4` file exists: `ls -lh yocto/build/tmp/deploy/images/qemuarm64/core-image-medtech-qemuarm64.ext4`
+- [ ] `.ext4` file exists: `ls -lh yocto/build/tmp/deploy/images/qemuarm64/core-image-medtech-qemuarm64.rootfs.ext4`
 
 ```bash
 bash scripts/run-qemu.sh

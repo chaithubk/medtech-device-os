@@ -1,6 +1,6 @@
 name: Yocto build setup
 description: >-
-  Prepare a GitHub-hosted runner for a kirkstone build: free disk, install host
+  Prepare a GitHub-hosted runner for a scarthgap build: free disk, install host
   tools, clone layers, initialise yocto/build, and restore the sstate cache
   saved by trusted main builds.
 inputs:
@@ -16,7 +16,7 @@ inputs:
   cache_scope:
     description: Cache key scope; bump to invalidate every saved sstate entry
     required: false
-    default: kirkstone-qemuarm64-v1
+    default: scarthgap-qemuarm64-v1
 outputs:
   cache_hit_key:
     description: Key of the restored sstate entry (empty when nothing was restored)
@@ -77,7 +77,7 @@ runs:
           chrpath socat cpio python3 python3-pip python3-pexpect \
           xz-utils debianutils iputils-ping curl file locales \
           autoconf automake libtool pkg-config gettext \
-          patch perl bison flex gperf zstd \
+          patch perl bison flex gperf zstd lz4 \
           qemu-system-arm qemu-system-x86 qemu-user-static
         echo "Build environment ready"
 
@@ -86,15 +86,15 @@ runs:
       run: |
         mkdir -p yocto
         cd yocto
-        git clone -b kirkstone --depth 1 https://git.yoctoproject.org/git/poky poky
+        git clone -b scarthgap --depth 1 https://git.yoctoproject.org/git/poky poky
 
-        git clone -b kirkstone --depth 1 \
+        git clone -b scarthgap --depth 1 \
           https://github.com/openembedded/meta-openembedded.git meta-openembedded
         find meta-openembedded -mindepth 1 -maxdepth 1 -type d \
           ! -name meta-oe ! -name meta-python ! -name meta-networking \
           -exec rm -rf {} +
 
-        git clone -b kirkstone --depth 1 \
+        git clone -b scarthgap --depth 1 \
           https://github.com/TimesysGit/meta-timesys.git meta-timesys
 
         for layer in poky meta-openembedded meta-timesys; do

@@ -192,7 +192,7 @@ if [[ -z "$KERNEL" ]]; then
     KERNEL="$(pick_latest 'Image*')"
 fi
 
-ROOTFS="$IMAGE_DIR/${IMAGE_NAME}-qemuarm64.ext4"
+ROOTFS="$IMAGE_DIR/${IMAGE_NAME}-qemuarm64.rootfs.ext4"
 if [[ ! -e "$ROOTFS" ]]; then
     ROOTFS="$(pick_latest "${IMAGE_NAME}-qemuarm64*.rootfs.ext4")"
 fi

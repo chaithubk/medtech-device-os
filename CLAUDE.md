@@ -1,6 +1,6 @@
 # CLAUDE.md: medtech-device-os
 
-Yocto (kirkstone) image with meta-medtech: systemd services for publisher, edge-analytics, clinician-ui and Mosquitto. QEMU arm64 now, i.MX8MP-EVK in Stage 2.
+Yocto (scarthgap 5.0 LTS) image with meta-medtech: systemd services for publisher, edge-analytics, clinician-ui and Mosquitto. QEMU arm64 now, i.MX8MP-EVK in Stage 2.
 
 ## Git, branch, commit and PR rules
 

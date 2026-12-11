@@ -7,7 +7,7 @@ inputs:
   cache_scope:
     description: Cache key scope; must match yocto-setup
     required: false
-    default: kirkstone-qemuarm64-v1
+    default: scarthgap-qemuarm64-v1
   budget_gb:
     description: >-
       Upper bound for one saved entry. The free Actions cache is 10 GB per repository

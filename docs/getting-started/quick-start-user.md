@@ -49,7 +49,7 @@ Checksum verification passed.
 === Extracting bundle ===
 === Resolving artifacts ===
   Kernel : /path/to/Image-qemuarm64.bin
-  Rootfs : /path/to/core-image-medtech-qemuarm64.ext4
+  Rootfs : /path/to/core-image-medtech-qemuarm64.rootfs.ext4
   DTB    : <none>
 
 ┌─────────────────────────────────────────────────────────────┐
