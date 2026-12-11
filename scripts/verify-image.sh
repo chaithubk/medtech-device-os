@@ -1,5 +1,5 @@
 echo "=== PYTHON RUNTIME SANITY CHECK (Non-Fatal) ==="
-REQUIRED_PKGS=(python3 python3-paho-mqtt)
+REQUIRED_PKGS=(python3 python3-paho-mqtt python3-fastjsonschema)
 STDLIB_MODULES=(
     "argparse:python3-argparse|python3-core|python3-misc"
     "json:python3-json|python3-core|python3-misc"
@@ -74,7 +74,7 @@ MANIFEST="$DEPLOY_DIR/core-image-medtech-qemuarm64.rootfs.manifest"
 
 run_python_sanity_check() {
     echo "=== PYTHON RUNTIME SANITY CHECK (Non-Fatal) ==="
-    REQUIRED_PKGS=(python3 python3-paho-mqtt)
+    REQUIRED_PKGS=(python3 python3-paho-mqtt python3-fastjsonschema)
     STDLIB_MODULES=(
         "argparse:python3-argparse|python3-core|python3-misc"
         "json:python3-json|python3-core|python3-misc"

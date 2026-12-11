@@ -3,11 +3,11 @@ SUMMARY = "Python service that renders patient vitals to a browser over Server-S
 HOMEPAGE = "https://github.com/chaithubk/medtech-clinician-ui"
 LICENSE = "CLOSED"
 # v3.0.0: Python web dashboard (matches medtech-platform docker-compose.yml).
-PV = "3.0.0"
+PV = "3.0.1"
 
 inherit systemd allarch
 
-SRCREV = "71c5cfc688a5cb3e37078835178c0fac6c0c0238"
+SRCREV = "838b76cb222010ee1f92d24fdaedd0ddb9f7d1c7"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-clinician-ui.git;protocol=https;branch=main \
     file://clinician-ui.service \
@@ -24,7 +24,7 @@ do_compile[noexec] = "1"
 RDEPENDS:${PN} = " \
     python3 \
     python3-paho-mqtt \
-    python3-jsonschema \
+    python3-fastjsonschema \
     medtech-system \
 "
 
