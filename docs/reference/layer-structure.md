@@ -51,9 +51,6 @@ yocto/meta-medtech/
 │   └── core-image-medtech/
 │       └── core-image-medtech.bb       # Final image definition
 │
-├── recipes-qt/
-│   └── (Qt6 configuration appends)
-│
 ├── recipes-services/
 │   ├── medtech-vitals-publisher/
 │   │   └── medtech-vitals-publisher_1.0.bb
@@ -80,7 +77,7 @@ The `conf/layer.conf` file registers the layer with BitBake. Key settings:
 | Setting | Value | Purpose |
 |---|---|---|
 | `BBFILE_PRIORITY` | 6 | Higher than OE layers (5); our appends win |
-| `LAYERDEPENDS` | core, openembedded-layer, networking-layer, qt6-layer | Required layers |
+| `LAYERDEPENDS` | core, openembedded-layer, networking-layer | Required layers |
 | `LAYERSERIES_COMPAT` | scarthgap | Yocto versions supported |
 
 See the file itself (`yocto/meta-medtech/conf/layer.conf`) for detailed comments
@@ -268,6 +265,5 @@ Why each dependency is needed:
 | `core` (Poky/OE-Core) | Base Linux, kernel, busybox, systemd, Python3 |
 | `openembedded-layer` (meta-oe) | mosquitto, additional Python packages |
 | `networking-layer` (meta-networking) | Network tools, socket libraries |
-| `qt6-layer` (meta-qt6) | Qt6 framework for medtech-clinician-ui |
 
 These are declared in `LAYERDEPENDS_meta-medtech` in `conf/layer.conf`.

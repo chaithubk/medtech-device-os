@@ -74,9 +74,9 @@ lifecycle.
 │  │           ▼                         ▼                │   │
 │  │  ┌────────────────┐   ┌────────────────────────────┐ │   │
 │  │  │  Clinician UI  │   │        SSH Server          │ │   │
-│  │  │    (Qt6)       │   │ (port 22 → host port 2222) │ │   │
-│  │  │  Headless/     │   │                            │ │   │
-│  │  │  offscreen     │   │                            │ │   │
+│  │  │  (Python web)  │   │ (port 22 → host port 2222) │ │   │
+│  │  │  :8080 →       │   │                            │ │   │
+│  │  │  host :8080    │   │                            │ │   │
 │  │  └────────────────┘   └────────────────────────────┘ │   │
 │  └──────────────────────────────────────────────────────┘   │
 │                                                             │
@@ -111,7 +111,7 @@ Payload example:
 Topic: medtech/predictions/sepsis
 ──────────────────────────────────
 Edge Analytics ──publish──→ Mosquitto Broker ──subscribe──→ Clinician UI
-  (TFLite inference)           (port 1883)                   (Qt6)
+  (TFLite inference)           (port 1883)                   (web, :8080)
 
 Payload example:
 {
@@ -152,7 +152,6 @@ Host (Ubuntu 22.04)
         ├── yocto/
         │   ├── poky/           ← Yocto/Poky (scarthgap)
         │   ├── meta-openembedded/  ← OE layers
-        │   ├── meta-qt6/       ← Qt6 layer
         │   ├── meta-medtech/   ← our custom layer
         │   ├── conf/           ← sample configs (tracked in git)
         │   └── build/          ← generated build dir (not tracked)

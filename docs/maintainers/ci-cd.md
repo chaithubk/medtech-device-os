@@ -26,7 +26,7 @@ It runs on GitHub-hosted Ubuntu 22.04 runners with a 360-minute job timeout.
 **What CI does on every run:**
 1. Frees up disk space on the runner (~12–15 GB freed)
 2. Installs Yocto host tools
-3. Clones Yocto layers (poky, meta-openembedded, meta-qt6, meta-timesys)
+3. Clones Yocto layers (poky, meta-openembedded, meta-timesys)
 4. Initializes the build directory from sample configs
 5. Runs Yocto preflight checks (metadata parse + URI validation)
 6. Builds the image with `bitbake`
