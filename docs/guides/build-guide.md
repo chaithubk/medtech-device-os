@@ -127,7 +127,7 @@ The full MedTech Device OS image with all services:
 - Mosquitto MQTT broker
 - Vitals publisher (Python)
 - Edge analytics (TensorFlow Lite)
-- Clinician UI (Qt6)
+- Clinician UI (Python web dashboard on :8080)
 
 ```bash
 bitbake core-image-medtech

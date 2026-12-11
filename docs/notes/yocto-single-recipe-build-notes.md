@@ -1,5 +1,7 @@
 # Yocto Single-Recipe Build Notes
 
+> Historical note: the Qt6 examples below date from the kirkstone image, where `medtech-clinician-ui` was a Qt/QML app. The UI is now a Python web dashboard and the image carries no Qt or OpenGL; the sstate and dependency mechanics described here still apply.
+
 This note explains why running a single Yocto recipe build can still schedule a large number of tasks.
 
 ## Why `bitbake medtech-clinician-ui` Still Does A Lot Of Work

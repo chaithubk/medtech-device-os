@@ -1,5 +1,7 @@
 # Yocto Build Pause/Resume Notes
 
+> Historical note: the Qt6 examples below date from the kirkstone image, where `medtech-clinician-ui` was a Qt/QML app. The UI is now a Python web dashboard and the image carries no Qt or OpenGL; the sstate and dependency mechanics described here still apply.
+
 When running long-duration Yocto builds locally (e.g., `bitbake medtech-clinician-ui` or `bitbake core-image-medtech`), you may need to pause and later resume the build. This guide explains how to safely interrupt and resume builds without losing cached work.
 
 ## Why Pause/Resume is Safe

@@ -25,7 +25,7 @@ This document explains the optimizations applied to keep builds within disk cons
 - ❌ `nano` → not needed in production image
 - ❌ `htop` → not needed in production image
 - ❌ `rsyslog` → systemd journal is sufficient
-- ❌ `mesa` → not needed for Qt offscreen backend
+- ❌ `mesa` → no graphics stack; the clinician UI is a web dashboard (`opengl` is removed from `DISTRO_FEATURES`)
 
 **Result:** ~200-300 MB saved in rootfs, ~500 MB-1 GB saved in build artifacts
 
