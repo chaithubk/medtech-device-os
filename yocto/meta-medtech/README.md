@@ -124,7 +124,7 @@ TFLite-based service that subscribes to vitals and publishes sepsis risk scores.
 
 Python service that subscribes to vitals and serves a dashboard on port 8080 over Server-Sent Events. Open it from a browser on the host (QEMU) or the device network.
 
-- **Runtime deps:** python3, python3-paho-mqtt, python3-jsonschema (already in the image)
+- **Runtime deps:** python3, python3-paho-mqtt, python3-fastjsonschema (pure Python; no Rust toolchain)
 - **MQTT input:** `medtech/vitals/latest`, `medtech/predictions/sepsis`
 - **Systemd service:** auto-starts after edge analytics
 
