@@ -157,6 +157,9 @@ jobs:
       - name: Lint all workflows with actionlint
         uses: ./.github/actions/lint-workflows
 
+      - name: Validate pinned layer lock
+        run: bash scripts/clone-with-retry.sh --check
+
       - name: Validate bash script syntax
         run: |
           set -euo pipefail

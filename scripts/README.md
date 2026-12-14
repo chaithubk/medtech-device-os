@@ -294,7 +294,7 @@ Notes:
 
 ### `clone-with-retry.sh`
 
-Clones Yocto layers with retry logic and mirror fallback. Called by `build-robust.sh`.
+Checks out every layer at the commit pinned in `yocto/layers.lock`, with retries. Called by `quick-setup.sh` and by CI (`.github/actions/yocto-setup`). `--check` validates the lock file only.
 
 ---
 

@@ -1,113 +1,124 @@
 #!/bin/bash
 # clone-with-retry.sh
-# Clones all required Yocto layers with exponential-backoff retry logic.
-# Idempotent: already-present directories are skipped.
+# Checks out every Yocto layer at the commit pinned in yocto/layers.lock,
+# with exponential-backoff retries. Used by local setup (quick-setup.sh) and
+# by CI (.github/actions/yocto-setup), so both build from the same revisions.
+#
+# Usage:
+#   bash scripts/clone-with-retry.sh            # fetch or verify all layers
+#   bash scripts/clone-with-retry.sh --check    # validate layers.lock only
+#
+# Idempotent: a layer already at its pinned commit is skipped. A layer at a
+# different commit is moved to the pinned one unless it has local changes.
 
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 YOCTO_DIR="$PROJECT_ROOT/yocto"
+LOCK_FILE="${LAYERS_LOCK:-$YOCTO_DIR/layers.lock}"
 
-# ── Configuration ─────────────────────────────────────────────────────────────
 MAX_RETRIES=3
-YOCTO_BRANCH="${YOCTO_BRANCH:-scarthgap}"
-INITIAL_DELAY=5          # seconds before first retry
-BACKOFF_MULTIPLIER=2     # each retry waits 2x longer
+INITIAL_DELAY=5
+BACKOFF_MULTIPLIER=2
 
-# Prevent git from prompting for credentials in non-interactive environments
 export GIT_TERMINAL_PROMPT=0
-# Kill connections that stall below 1 KB/s for 30 seconds (avoids hour-long hangs)
-git config --global http.lowSpeedLimit 1000
-git config --global http.lowSpeedTime 30
-git config --global http.timeout 120
+GIT_NET=(-c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30)
 
-echo "=== Cloning Yocto Layers (with retry) ==="
-echo ""
+read_lock() {
+    # Prints "name url branch commit" for every non-comment line.
+    grep -vE '^[[:space:]]*(#|$)' "$LOCK_FILE"
+}
 
-mkdir -p "$YOCTO_DIR"
+check_lock() {
+    local errors=0 name url branch commit extra
+    [ -f "$LOCK_FILE" ] || { echo "FAIL: $LOCK_FILE not found"; return 1; }
+    while read -r name url branch commit extra; do
+        if [ -z "$commit" ] || [ -n "${extra:-}" ]; then
+            echo "FAIL: malformed line for '${name}': expected 'name url branch commit'"
+            errors=$((errors + 1)); continue
+        fi
+        if ! [[ "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "FAIL: ${name}: commit must be a full 40-character SHA, got '${commit}'"
+            errors=$((errors + 1))
+        fi
+        if ! [[ "$url" =~ ^https:// ]]; then
+            echo "FAIL: ${name}: url must be https, got '${url}'"
+            errors=$((errors + 1))
+        fi
+    done < <(read_lock)
+    [ "$errors" -eq 0 ] && echo "OK: $LOCK_FILE is well-formed ($(read_lock | wc -l) layers)"
+    return "$errors"
+}
 
-# ── Helper: clone with exponential backoff ────────────────────────────────────
-clone_with_retry() {
-    local name="$1"
-    local url="$2"
-    local branch="$3"
+retry() {
+    local attempt=1 delay=$INITIAL_DELAY
+    while true; do
+        if "$@"; then return 0; fi
+        if [ "$attempt" -ge "$MAX_RETRIES" ]; then return 1; fi
+        echo "   WARNING: attempt $attempt failed; retrying in ${delay}s..."
+        sleep "$delay"
+        attempt=$((attempt + 1)); delay=$((delay * BACKOFF_MULTIPLIER))
+    done
+}
+
+fetch_pinned() {
+    local target="$1" url="$2" branch="$3" commit="$4"
+    # Fetch the exact commit; fall back to the branch tip plus history if the
+    # server does not allow fetching by SHA.
+    if git "${GIT_NET[@]}" -C "$target" fetch -q --depth 1 origin "$commit" 2>/dev/null; then
+        return 0
+    fi
+    git "${GIT_NET[@]}" -C "$target" fetch -q --depth 500 origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
+    git -C "$target" cat-file -e "${commit}^{commit}"
+}
+
+checkout_layer() {
+    local name="$1" url="$2" branch="$3" commit="$4"
     local target="$YOCTO_DIR/$name"
 
     if [ -d "$target/.git" ]; then
-        echo "   SKIP: $name — already present at $target"
-        return 0
-    fi
-
-    local attempt=1
-    local delay=$INITIAL_DELAY
-
-    while [ "$attempt" -le "$MAX_RETRIES" ]; do
-        echo "   Attempt $attempt/$MAX_RETRIES: git clone -b $branch --depth 1 $url $target"
-        if git clone -b "$branch" --depth 1 "$url" "$target" 2>&1; then
-            echo "   OK: $name cloned"
+        local head
+        head="$(git -C "$target" rev-parse HEAD 2>/dev/null || true)"
+        if [ "$head" = "$commit" ]; then
+            echo "   SKIP: $name already at ${commit:0:12}"
             return 0
         fi
-
-        if [ "$attempt" -lt "$MAX_RETRIES" ]; then
-            echo "   WARNING: clone failed — retrying in ${delay}s..."
-            sleep "$delay"
-            delay=$(( delay * BACKOFF_MULTIPLIER ))
+        if [ -n "$(git -C "$target" status --porcelain --untracked-files=no)" ]; then
+            echo "   FAIL: $name has local changes and is at ${head:0:12}, not the pinned ${commit:0:12}"
+            return 1
         fi
-        attempt=$(( attempt + 1 ))
-    done
+        echo "   MOVE: $name ${head:0:12} -> ${commit:0:12}"
+    else
+        echo "   FETCH: $name @ ${commit:0:12} ($branch) from $url"
+        git init -q "$target"
+        git -C "$target" remote add origin "$url"
+    fi
 
-    echo "   FAIL: $name could not be cloned after $MAX_RETRIES attempts"
-    return 1
+    retry fetch_pinned "$target" "$url" "$branch" "$commit" || {
+        echo "   FAIL: could not fetch $name @ $commit"
+        return 1
+    }
+    git -C "$target" -c advice.detachedHead=false checkout -q --detach "$commit"
+    [ "$(git -C "$target" rev-parse HEAD)" = "$commit" ] || {
+        echo "   FAIL: $name is not at the pinned commit after checkout"
+        return 1
+    }
+    echo "   OK: $name @ ${commit:0:12}"
 }
 
-# ── Layers ────────────────────────────────────────────────────────────────────
+check_lock
+[ "${1:-}" = "--check" ] && exit 0
 
-# Poky (Yocto reference distro + BitBake)
-if ! clone_with_retry \
-        "poky" \
-        "https://git.yoctoproject.org/git/poky" \
-        "${YOCTO_BRANCH}"; then
-    echo "   Primary URL failed — trying GitHub mirror..."
-    clone_with_retry \
-        "poky" \
-        "https://github.com/yoctoproject/poky.git" \
-        "${YOCTO_BRANCH}" || {
-        echo "   FAIL: poky could not be cloned from either source"
-        exit 1
-    }
-fi
+echo "=== Checking out pinned Yocto layers ==="
+mkdir -p "$YOCTO_DIR"
+while read -r name url branch commit; do
+    checkout_layer "$name" "$url" "$branch" "$commit" </dev/null
+done < <(read_lock)
 
-# meta-openembedded (provides meta-oe, meta-python, meta-networking, etc.)
-# NOTE: meta-python and meta-networking are subdirectories of this single repo;
-#       do NOT clone them separately.
-clone_with_retry \
-    "meta-openembedded" \
-    "https://github.com/openembedded/meta-openembedded.git" \
-    "${YOCTO_BRANCH}"
-
-# meta-timesys (Vigiles SBOM assessment layer)
-clone_with_retry \
-    "meta-timesys" \
-    "https://github.com/TimesysGit/meta-timesys.git" \
-    "${YOCTO_BRANCH}"
-
-# meta-medtech (our custom layer — already in the workspace checkout)
 if [ ! -d "$YOCTO_DIR/meta-medtech" ]; then
     echo "   FAIL: meta-medtech not found at $YOCTO_DIR/meta-medtech"
-    echo "         This is a required custom layer shipped with the repository."
     exit 1
 fi
-echo "   OK: meta-medtech — present in workspace checkout"
-
-echo ""
-echo "========================================="
-echo "OK: Layer setup complete"
-echo ""
-echo "Available layers:"
-for d in "$YOCTO_DIR"/poky "$YOCTO_DIR"/meta-openembedded \
-          "$YOCTO_DIR"/meta-timesys "$YOCTO_DIR"/meta-medtech; do
-    if [ -d "$d" ]; then
-        echo "   $d"
-    fi
-done
+echo "   OK: meta-medtech present in the workspace checkout"
+echo "OK: all layers at their pinned commits"

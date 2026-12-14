@@ -1,0 +1,10 @@
+# Pinned Yocto layer revisions. Every build (CI, release, local) checks out
+# exactly these commits via scripts/clone-with-retry.sh.
+#
+# Bump with a PR: update the commit column, keep the branch the same, and let
+# CI rebuild. The sstate cache key includes the hash of this file.
+#
+# name               url                                                    branch     commit
+poky                 https://github.com/yoctoproject/poky.git               scarthgap  0096c7084e2bcfb9f136e827a7fe94920744ac6a
+meta-openembedded    https://github.com/openembedded/meta-openembedded.git  scarthgap  4cfdccb464215941c86909ed2539908d6e264adb
+meta-timesys         https://github.com/TimesysGit/meta-timesys.git         scarthgap  5554022dc858d083bf2f594a6370c819a4f3875b

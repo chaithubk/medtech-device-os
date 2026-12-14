@@ -1,7 +1,7 @@
 name: Yocto build setup
 description: >-
   Prepare a GitHub-hosted runner for a scarthgap build: free disk, install host
-  tools, clone layers, initialise yocto/build, and restore the sstate cache
+  tools, check out the layers pinned in yocto/layers.lock, initialise yocto/build, and restore the sstate cache
   saved by trusted main builds.
 inputs:
   spdx_enabled:
@@ -81,25 +81,29 @@ runs:
           qemu-system-arm qemu-system-x86 qemu-user-static
         echo "Build environment ready"
 
-    - name: Clone layers (shallow)
+    - name: Check out pinned layers
+      id: layers
       shell: bash
       run: |
-        mkdir -p yocto
-        cd yocto
-        git clone -b scarthgap --depth 1 https://git.yoctoproject.org/git/poky poky
+        # Every layer is checked out at the commit in yocto/layers.lock, so
+        # two builds of the same device-os commit use the same metadata.
+        bash scripts/clone-with-retry.sh
 
-        git clone -b scarthgap --depth 1 \
-          https://github.com/openembedded/meta-openembedded.git meta-openembedded
-        find meta-openembedded -mindepth 1 -maxdepth 1 -type d \
-          ! -name meta-oe ! -name meta-python ! -name meta-networking \
+        # Keep only the meta-openembedded sublayers listed in bblayers.conf.
+        # .git stays so the recorded revision is the layer's own.
+        find yocto/meta-openembedded -mindepth 1 -maxdepth 1 -type d \
+          ! -name .git ! -name meta-oe ! -name meta-python ! -name meta-networking \
           -exec rm -rf {} +
 
-        git clone -b scarthgap --depth 1 \
-          https://github.com/TimesysGit/meta-timesys.git meta-timesys
-
-        for layer in poky meta-openembedded meta-timesys; do
-          echo "${layer}: $(git -C "${layer}" rev-parse --short HEAD 2>/dev/null || echo n/a) $(du -sh "${layer}" | cut -f1)"
-        done
+        {
+          echo "### Yocto layers"
+          echo "| Layer | Commit |"
+          echo "| --- | --- |"
+          for layer in poky meta-openembedded meta-timesys; do
+            echo "| ${layer} | \`$(git -C "yocto/${layer}" rev-parse HEAD)\` |"
+          done
+        } | tee -a "$GITHUB_STEP_SUMMARY"
+        echo "lock_hash=$(sha256sum yocto/layers.lock | cut -c1-12)" >> "$GITHUB_OUTPUT"
 
     - name: Initialize build directory
       shell: bash
@@ -127,8 +131,12 @@ runs:
         path: |
           yocto/sstate-cache
           yocto/build/cache/hashserv.db
-        key: yocto-sstate-${{ inputs.cache_scope }}-${{ github.run_id }}-${{ github.run_attempt }}
+        # Entries are tagged with the layers.lock hash for traceability. A lock
+        # bump falls back to the newest entry of the scope: sstate objects are
+        # keyed by task hash, so objects from older layers simply miss.
+        key: yocto-sstate-${{ inputs.cache_scope }}-${{ steps.layers.outputs.lock_hash }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: |
+          yocto-sstate-${{ inputs.cache_scope }}-${{ steps.layers.outputs.lock_hash }}-
           yocto-sstate-${{ inputs.cache_scope }}-
 
     - name: Record restored sstate objects
