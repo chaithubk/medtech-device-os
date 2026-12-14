@@ -799,17 +799,21 @@ jobs:
           path: artifacts
 
       - name: Boot image and run smoke checks
+        env:
+          E2E_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           bash scripts/e2e-qemu.sh \
             --bundle "artifacts/${CI_BUILD_IMAGE}-qemuarm64-bundle.tar.gz" \
             --sums artifacts/SHA256SUMS \
             --log-dir e2e-logs
 
-      - name: Upload E2E logs
+      # evidence.png / evidence.html: image identity, component versions, every
+      # check and its result, and the dashboard as rendered. Kept as long as the image.
+      - name: Upload E2E evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: qemu-e2e-logs
+          name: qemu-e2e-evidence-${{ github.sha }}
           path: e2e-logs/
-          retention-days: 14
+          retention-days: 30
           if-no-files-found: warn

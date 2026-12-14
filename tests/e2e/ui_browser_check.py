@@ -34,7 +34,7 @@ def main() -> int:
     with sync_playwright() as p:
         # PLAYWRIGHT_CHROMIUM_EXECUTABLE lets a host reuse a preinstalled Chromium.
         browser = p.chromium.launch(executable_path=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE") or None)
-        page = browser.new_page(viewport={"width": 1280, "height": 800})
+        page = browser.new_page(viewport={"width": 1280, "height": 360})
         page.on("pageerror", lambda exc: js_errors.append(str(exc)))
         # Browsers request /favicon.ico on their own; the dashboard does not ship one.
         page.on(

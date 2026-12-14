@@ -221,7 +221,7 @@ bash scripts/build-robust.sh
 - `--broker device-only` (default, the shipped config): asserts the broker refuses off-device MQTT clients. `--broker external`: validates vitals against the schema pinned by `medtech-system.bb` and checks predictions trace back to vitals on the bus
 - Renders the dashboard in headless Chromium (`tests/e2e/ui_browser_check.py`): status banner `Connected`, numeric vitals, fresh data age, no JavaScript or HTTP errors; saves `dashboard.png`. Skip with `--no-browser`
 - Fails if any systemd unit reports `[FAILED]` during boot
-- Writes `report.json`, `ui-report.json`, `dashboard.png`, `console.log` and `qemu-cmd.txt` to the log directory
+- Writes validation evidence to the log directory: `evidence.png` and `evidence.html` (image identity, bundle sha256, component versions and commits, layer pins, every check with its result, and the dashboard screenshot), `evidence.md` (also appended to the CI job summary), plus `report.json`, `ui-report.json`, `boot.json`, `dashboard.png`, `console.log` and `qemu-cmd.txt`. CI uploads them as `qemu-e2e-evidence-<sha>` for 30 days, the same as the image
 
 ```bash
 python3 -m pip install -r tests/e2e/requirements.txt

@@ -62,6 +62,10 @@ CONSOLE_LOG="$LOG_DIR/console.log"
 WORK="$(mktemp -d)"
 QEMU_PID=""
 TAIL_PID=""
+CHECKSUM_VERIFIED=false
+BOOT_S=""
+FAILED_UNITS=""
+MANIFEST="$(find "$(dirname "$BUNDLE")" -maxdepth 1 -name '*-manifest.json' | head -n 1)"
 
 cleanup() {
   [[ -n "$TAIL_PID" ]] && kill "$TAIL_PID" 2>/dev/null || true
@@ -82,6 +86,7 @@ if [[ -n "$SUMS" && -f "$SUMS" ]]; then
   EXPECTED="$(grep " \*\?$(basename "$BUNDLE")\$" "$SUMS" || true)"
   [[ -n "$EXPECTED" ]] || die "$(basename "$BUNDLE") not listed in $SUMS"
   (cd "$(dirname "$BUNDLE")" && sha256sum -c - <<<"$EXPECTED") || die "bundle checksum mismatch"
+  CHECKSUM_VERIFIED=true
 else
   log "No SHA256SUMS next to the bundle; skipping checksum verification"
 fi
@@ -93,6 +98,40 @@ DTB="$(find "$WORK" -type f -name '*qemuarm64*.dtb' | sort | head -n 1)"
 [[ -n "$KERNEL" && -n "$ROOTFS" ]] || { find "$WORK" -type f | sort >&2; die "kernel or rootfs missing from bundle"; }
 log "Kernel: ${KERNEL#"$WORK"/}"
 log "Rootfs: ${ROOTFS#"$WORK"/}"
+
+# Identity of the rootfs under test, read from the image itself before it boots.
+debugfs -R "cat /etc/medtech-release" "$ROOTFS" > "$LOG_DIR/medtech-release.txt" 2>/dev/null || true
+debugfs -R "cat /usr/lib/os-release" "$ROOTFS" > "$LOG_DIR/os-release.txt" 2>/dev/null || true
+
+# Record what was tested and what passed; runs on success and on failure.
+write_evidence() {
+  E_BUNDLE="$(basename "$BUNDLE")" \
+  E_SHA="$(sha256sum "$BUNDLE" | cut -d' ' -f1)" \
+  E_VERIFIED="$CHECKSUM_VERIFIED" \
+  E_STARTED="$BOOT_S" \
+  E_FAILED="$FAILED_UNITS" \
+  E_BROKER="$BROKER_MODE" \
+  E_MEM="$MEMORY_MB" \
+  python3 - "$LOG_DIR/boot.json" <<'PY' || true
+import json, os, re, sys, time
+e = os.environ
+json.dump({
+    "bundle": e["E_BUNDLE"],
+    "bundle_sha256": e["E_SHA"],
+    "checksum_verified": e["E_VERIFIED"] == "true",
+    "services_started_s": int(e["E_STARTED"]) if e["E_STARTED"] else None,
+    "failed_units": [re.sub(r"\x1b\[[0-9;]*m", "", l).strip() for l in e["E_FAILED"].splitlines() if l.strip()],
+    "broker_mode": e["E_BROKER"],
+    "memory_mb": int(e["E_MEM"]),
+    "tested_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+}, open(sys.argv[1], "w"), indent=2)
+PY
+  python3 "$REPO_ROOT/tests/e2e/evidence_report.py" \
+    --log-dir "$LOG_DIR" --repo-root "$REPO_ROOT" ${MANIFEST:+--manifest "$MANIFEST"} --render-png || true
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" && -f "$LOG_DIR/evidence.md" ]]; then
+    cat "$LOG_DIR/evidence.md" >> "$GITHUB_STEP_SUMMARY"
+  fi
+}
 
 # 2. Vitals schema pinned by the image, not whatever the contract repo's main holds.
 if [[ -z "$SCHEMA" ]]; then
@@ -169,6 +208,7 @@ until units_started; do
     for u in "${REQUIRED_UNITS[@]}"; do
       sed 's/\x1b\[[0-9;]*m//g' "$CONSOLE_LOG" | grep -q "Started ${u}" || log "not started: ${u}"
     done
+    write_evidence
     die "MedTech services not started within ${BOOT_TIMEOUT}s"
   fi
   sleep 5
@@ -210,23 +250,7 @@ if [[ -n "$FAILED_UNITS" ]]; then
   echo "$FAILED_UNITS"
 fi
 
-FAILED_COUNT=0
-[[ -n "$FAILED_UNITS" ]] && FAILED_COUNT="$(wc -l <<<"$FAILED_UNITS")"
-SMOKE_RESULT=pass
-[[ $SMOKE_RC -eq 0 ]] || SMOKE_RESULT=fail
-
-if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-  {
-    echo "### QEMU E2E smoke"
-    echo ""
-    echo "| Check | Result |"
-    echo "|---|---|"
-    echo "| Power-on to MedTech services started | ${BOOT_S}s |"
-    echo "| Failed units at boot | ${FAILED_COUNT} |"
-    echo "| Service checks (broker: ${BROKER_MODE}) | ${SMOKE_RESULT} |"
-    echo "| Dashboard rendered in Chromium | ${UI_RESULT} |"
-  } >> "$GITHUB_STEP_SUMMARY"
-fi
+write_evidence
 
 [[ $SMOKE_RC -eq 0 ]] || die "smoke checks failed (see $LOG_DIR/report.json)"
 [[ "$UI_RESULT" != fail ]] || die "dashboard check failed (see $LOG_DIR/ui-report.json and dashboard.png)"
