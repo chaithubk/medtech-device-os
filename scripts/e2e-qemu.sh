@@ -64,11 +64,14 @@ cleanup() {
 trap cleanup EXIT
 
 # 1. Test exactly what ships: verify checksums before extracting.
+BUNDLE="$(realpath "$BUNDLE")"
 [[ -n "$SUMS" ]] || SUMS="$(dirname "$BUNDLE")/SHA256SUMS"
-if [[ -f "$SUMS" ]]; then
+if [[ -n "$SUMS" && -f "$SUMS" ]]; then
+  SUMS="$(realpath "$SUMS")"
   log "Verifying $(basename "$BUNDLE") against $SUMS"
-  (cd "$(dirname "$BUNDLE")" && grep " $(basename "$BUNDLE")\$" "$SUMS" | sha256sum -c -) \
-    || die "bundle checksum mismatch"
+  EXPECTED="$(grep " \*\?$(basename "$BUNDLE")\$" "$SUMS" || true)"
+  [[ -n "$EXPECTED" ]] || die "$(basename "$BUNDLE") not listed in $SUMS"
+  (cd "$(dirname "$BUNDLE")" && sha256sum -c - <<<"$EXPECTED") || die "bundle checksum mismatch"
 else
   log "No SHA256SUMS next to the bundle; skipping checksum verification"
 fi
