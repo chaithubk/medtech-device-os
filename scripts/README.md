@@ -212,6 +212,25 @@ bash scripts/build-robust.sh
 
 ---
 
+### `e2e-qemu.sh`
+
+**Boot a packaged image headless and run the end-to-end smoke checks.** CI runs it in the `QEMU E2E Smoke` job against the uploaded `qemu-image-medtech` artifact.
+
+- Verifies the bundle against `SHA256SUMS`, boots it under TCG with the serial console in `<log-dir>/console.log`, and waits for the three MedTech units to start (not `multi-user.target`, which the first-boot SSH key wizard holds on an unprovisioned image). Boot progress streams to the CI log
+- Runs `tests/e2e/qemu_smoke.py` over forwarded ports (MQTT `127.0.0.1:11883`, web UI `127.0.0.1:18080`): `/healthz` ok, `/api/state` `Connected` with fresh vitals and an advancing sequence (the UI validates every vitals payload against its vendored contract and fails closed otherwise)
+- `--broker device-only` (default, the shipped config): asserts the broker refuses off-device MQTT clients. `--broker external`: validates vitals against the schema pinned by `medtech-system.bb` and checks predictions trace back to vitals on the bus
+- Renders the dashboard in headless Chromium (`tests/e2e/ui_browser_check.py`): status banner `Connected`, numeric vitals, fresh data age, no JavaScript or HTTP errors; saves `dashboard.png`. Skip with `--no-browser`
+- Fails if any systemd unit reports `[FAILED]` during boot
+- Writes validation evidence to the log directory: `evidence.png` and `evidence.html` (image identity, bundle sha256, component versions and commits, layer pins, every check with its result, and the dashboard screenshot), `evidence.md` (also appended to the CI job summary), plus `report.json`, `ui-report.json`, `boot.json`, `dashboard.png`, `console.log` and `qemu-cmd.txt`. CI uploads them as `qemu-e2e-evidence-<sha>` for 30 days, the same as the image
+
+```bash
+python3 -m pip install -r tests/e2e/requirements.txt
+python3 -m playwright install --with-deps chromium
+bash scripts/e2e-qemu.sh --bundle artifacts/core-image-medtech-qemuarm64-bundle.tar.gz --log-dir e2e-logs
+```
+
+---
+
 ### `run-qemu.sh`
 
 **Boot the locally-built image in QEMU** (after `bitbake core-image-medtech`).
@@ -225,6 +244,7 @@ bash scripts/build-robust.sh
 bash scripts/run-qemu.sh           # nographic (terminal console)
 bash scripts/run-qemu.sh --graphics  # with GTK display
 bash scripts/run-qemu.sh --ssh-port 2244
+QEMU_MEMORY_MB=1024 bash scripts/run-qemu.sh   # guest RAM (default 256)
 ```
 
 **Inside QEMU:**

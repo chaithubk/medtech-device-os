@@ -19,6 +19,7 @@ IMAGE_NAME="core-image-medtech"
 GRAPHICS="-nographic"
 DRY_RUN=0
 SSH_PORT=2222
+# Guest RAM in MB; override with QEMU_MEMORY_MB (the CI E2E smoke uses 1024).
 # Host port forwarded to the clinician dashboard (guest :8080).
 UI_PORT="${MEDTECH_UI_HOST_PORT:-8080}"
 
@@ -270,7 +271,7 @@ exec qemu-system-aarch64 \
     -machine virt \
     -cpu cortex-a57 \
     -smp 4 \
-    -m 256 \
+    -m "${QEMU_MEMORY_MB:-256}" \
     -kernel "$KERNEL" \
     -drive id=disk0,file="$ROOTFS",if=none,format=raw \
     -device virtio-blk-pci,drive=disk0,romfile= \

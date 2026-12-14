@@ -1,0 +1,258 @@
+#!/usr/bin/env bash
+# Boot a packaged core-image-medtech bundle in QEMU (aarch64, TCG) and run the
+# end-to-end smoke checks in tests/e2e/qemu_smoke.py against it.
+#
+# Usage:
+#   scripts/e2e-qemu.sh --bundle artifacts/core-image-medtech-qemuarm64-bundle.tar.gz [options]
+#
+# Options:
+#   --bundle PATH         Release bundle (tar.gz with payload/). Required.
+#   --sums PATH           SHA256SUMS to verify the bundle against (default: next to bundle, if present).
+#   --vitals-schema PATH  Vitals schema; default fetches the one pinned by medtech-system.bb SRCREV.
+#   --log-dir DIR         Console log, report and service journal output (default: e2e-logs).
+#   --memory-mb N         Guest RAM (default: 1024).
+#   --boot-timeout S      Seconds for the MedTech services to start (default: 900).
+#   --check-timeout S     Seconds for the smoke checks after boot (default: 300).
+#   --broker MODE         device-only (default): assert the broker refuses off-device clients.
+#                         external: validate vitals and predictions on the bus instead.
+#   --no-browser          Skip the headless Chromium dashboard check (tests/e2e/ui_browser_check.py).
+#
+# Requires: qemu-system-aarch64, python3 with tests/e2e/requirements.txt, curl, and
+# for the browser check: python -m playwright install --with-deps chromium.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BUNDLE=""
+SUMS=""
+SCHEMA=""
+LOG_DIR="e2e-logs"
+MEMORY_MB=1024
+BOOT_TIMEOUT=900
+CHECK_TIMEOUT=300
+BROWSER_CHECK=1
+BROKER_MODE=device-only
+HTTP_PORT="${E2E_HTTP_PORT:-18080}"
+MQTT_PORT="${E2E_MQTT_PORT:-11883}"
+
+log() { echo "[e2e-qemu] $*"; }
+die() { echo "[e2e-qemu] ERROR: $*" >&2; exit 1; }
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --bundle) BUNDLE="$2"; shift 2 ;;
+    --sums) SUMS="$2"; shift 2 ;;
+    --vitals-schema) SCHEMA="$2"; shift 2 ;;
+    --log-dir) LOG_DIR="$2"; shift 2 ;;
+    --memory-mb) MEMORY_MB="$2"; shift 2 ;;
+    --boot-timeout) BOOT_TIMEOUT="$2"; shift 2 ;;
+    --check-timeout) CHECK_TIMEOUT="$2"; shift 2 ;;
+    --no-browser) BROWSER_CHECK=0; shift ;;
+    --broker) BROKER_MODE="$2"; shift 2 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    *) die "unknown argument: $1" ;;
+  esac
+done
+
+[[ -f "$BUNDLE" ]] || die "bundle not found: ${BUNDLE:-<unset>}"
+command -v qemu-system-aarch64 >/dev/null || die "qemu-system-aarch64 not installed"
+
+mkdir -p "$LOG_DIR"
+LOG_DIR="$(cd "$LOG_DIR" && pwd)"
+CONSOLE_LOG="$LOG_DIR/console.log"
+WORK="$(mktemp -d)"
+QEMU_PID=""
+TAIL_PID=""
+CHECKSUM_VERIFIED=false
+BOOT_S=""
+FAILED_UNITS=""
+MANIFEST="$(find "$(dirname "$BUNDLE")" -maxdepth 1 -name '*-manifest.json' | head -n 1)"
+
+cleanup() {
+  [[ -n "$TAIL_PID" ]] && kill "$TAIL_PID" 2>/dev/null || true
+  if [[ -n "$QEMU_PID" ]] && kill -0 "$QEMU_PID" 2>/dev/null; then
+    kill "$QEMU_PID" 2>/dev/null || true
+    wait "$QEMU_PID" 2>/dev/null || true
+  fi
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+# 1. Test exactly what ships: verify checksums before extracting.
+BUNDLE="$(realpath "$BUNDLE")"
+[[ -n "$SUMS" ]] || SUMS="$(dirname "$BUNDLE")/SHA256SUMS"
+if [[ -n "$SUMS" && -f "$SUMS" ]]; then
+  SUMS="$(realpath "$SUMS")"
+  log "Verifying $(basename "$BUNDLE") against $SUMS"
+  EXPECTED="$(grep " \*\?$(basename "$BUNDLE")\$" "$SUMS" || true)"
+  [[ -n "$EXPECTED" ]] || die "$(basename "$BUNDLE") not listed in $SUMS"
+  (cd "$(dirname "$BUNDLE")" && sha256sum -c - <<<"$EXPECTED") || die "bundle checksum mismatch"
+  CHECKSUM_VERIFIED=true
+else
+  log "No SHA256SUMS next to the bundle; skipping checksum verification"
+fi
+
+tar -xzf "$BUNDLE" -C "$WORK"
+KERNEL="$(find "$WORK" -type f -name 'Image*' | sort | head -n 1)"
+ROOTFS="$(find "$WORK" -type f -name '*.ext4' | sort | head -n 1)"
+DTB="$(find "$WORK" -type f -name '*qemuarm64*.dtb' | sort | head -n 1)"
+[[ -n "$KERNEL" && -n "$ROOTFS" ]] || { find "$WORK" -type f | sort >&2; die "kernel or rootfs missing from bundle"; }
+log "Kernel: ${KERNEL#"$WORK"/}"
+log "Rootfs: ${ROOTFS#"$WORK"/}"
+
+# Identity of the rootfs under test, read from the image itself before it boots.
+debugfs -R "cat /etc/medtech-release" "$ROOTFS" > "$LOG_DIR/medtech-release.txt" 2>/dev/null || true
+debugfs -R "cat /usr/lib/os-release" "$ROOTFS" > "$LOG_DIR/os-release.txt" 2>/dev/null || true
+
+# Record what was tested and what passed; runs on success and on failure.
+write_evidence() {
+  E_BUNDLE="$(basename "$BUNDLE")" \
+  E_SHA="$(sha256sum "$BUNDLE" | cut -d' ' -f1)" \
+  E_VERIFIED="$CHECKSUM_VERIFIED" \
+  E_STARTED="$BOOT_S" \
+  E_FAILED="$FAILED_UNITS" \
+  E_BROKER="$BROKER_MODE" \
+  E_MEM="$MEMORY_MB" \
+  python3 - "$LOG_DIR/boot.json" <<'PY' || true
+import json, os, re, sys, time
+e = os.environ
+json.dump({
+    "bundle": e["E_BUNDLE"],
+    "bundle_sha256": e["E_SHA"],
+    "checksum_verified": e["E_VERIFIED"] == "true",
+    "services_started_s": int(e["E_STARTED"]) if e["E_STARTED"] else None,
+    "failed_units": [re.sub(r"\x1b\[[0-9;]*m", "", l).strip() for l in e["E_FAILED"].splitlines() if l.strip()],
+    "broker_mode": e["E_BROKER"],
+    "memory_mb": int(e["E_MEM"]),
+    "tested_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+}, open(sys.argv[1], "w"), indent=2)
+PY
+  python3 "$REPO_ROOT/tests/e2e/evidence_report.py" \
+    --log-dir "$LOG_DIR" --repo-root "$REPO_ROOT" ${MANIFEST:+--manifest "$MANIFEST"} --render-png || true
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" && -f "$LOG_DIR/evidence.md" ]]; then
+    cat "$LOG_DIR/evidence.md" >> "$GITHUB_STEP_SUMMARY"
+  fi
+}
+
+# 2. Vitals schema pinned by the image, not whatever the contract repo's main holds.
+if [[ -z "$SCHEMA" ]]; then
+  SYSTEM_BB="$REPO_ROOT/yocto/meta-medtech/recipes-core/medtech-system/medtech-system.bb"
+  CONTRACT_REV="$(sed -n 's/^SRCREV = "\([0-9a-f]\{40\}\)"/\1/p' "$SYSTEM_BB")"
+  [[ -n "$CONTRACT_REV" ]] || die "could not read contract SRCREV from $SYSTEM_BB"
+  SCHEMA="$WORK/vitals.schema.json"
+  URL="https://raw.githubusercontent.com/chaithubk/medtech-telemetry-contract/${CONTRACT_REV}/schemas/vitals/vitals.schema.json"
+  log "Fetching vitals schema at contract ${CONTRACT_REV:0:8}"
+  curl -fsSL --retry 4 --retry-delay 5 -o "$SCHEMA" "$URL" || die "failed to fetch $URL"
+fi
+cp "$SCHEMA" "$LOG_DIR/vitals.schema.json"
+
+# 3. Boot headless; serial console goes to a file the checks can read.
+QEMU_CMD=(
+  qemu-system-aarch64
+  -machine virt
+  -cpu cortex-a57
+  -smp 4
+  -m "$MEMORY_MB"
+  -kernel "$KERNEL"
+  -drive "id=disk0,file=$ROOTFS,if=none,format=raw"
+  -device "virtio-blk-pci,drive=disk0,romfile="
+  -device "virtio-net-pci,netdev=net0,romfile="
+  -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${HTTP_PORT}-:8080,hostfwd=tcp:127.0.0.1:${MQTT_PORT}-:1883"
+  -object "rng-random,filename=/dev/urandom,id=rng0"
+  -device "virtio-rng-pci,rng=rng0"
+  -display none
+  -monitor none
+  -serial "file:$CONSOLE_LOG"
+  -append "root=/dev/vda rw console=ttyAMA0,115200 systemd.show_status=1"
+)
+[[ -n "$DTB" ]] && QEMU_CMD+=( -dtb "$DTB" )
+printf '%q ' "${QEMU_CMD[@]}" > "$LOG_DIR/qemu-cmd.txt"
+
+# multi-user.target is not the readiness signal: on an unprovisioned image the
+# first-boot SSH key wizard (firstboot-ssh-setup.service, WantedBy=multi-user.target,
+# TimeoutStartSec=0) blocks it until a key is typed on the console. The MedTech
+# services do not depend on it, so wait for them instead.
+REQUIRED_UNITS=(
+  "MedTech Edge Analytics"
+  "MedTech Vitals Publisher"
+  "MedTech Clinician UI"
+)
+
+: > "$CONSOLE_LOG"
+log "Booting QEMU (${MEMORY_MB} MB, TCG); systemd status lines follow"
+BOOT_START=$SECONDS
+"${QEMU_CMD[@]}" &
+QEMU_PID=$!
+
+# Stream systemd status lines so the CI log shows boot progress.
+tail -n +1 -F "$CONSOLE_LOG" 2>/dev/null > >(
+  sed -u 's/\x1b\[[0-9;]*m//g' \
+    | grep --line-buffered -E '\[ *(OK|FAILED|DEPEND|TIME) *\]|Kernel panic' \
+    | sed -u 's/^/[console] /'
+) &
+TAIL_PID=$!
+
+units_started() {
+  local u
+  for u in "${REQUIRED_UNITS[@]}"; do
+    sed 's/\x1b\[[0-9;]*m//g' "$CONSOLE_LOG" | grep -q "Started ${u}" || return 1
+  done
+}
+
+until units_started; do
+  if ! kill -0 "$QEMU_PID" 2>/dev/null; then
+    kill "$TAIL_PID" 2>/dev/null || true
+    die "QEMU exited during boot"
+  fi
+  if (( SECONDS - BOOT_START > BOOT_TIMEOUT )); then
+    kill "$TAIL_PID" 2>/dev/null || true
+    for u in "${REQUIRED_UNITS[@]}"; do
+      sed 's/\x1b\[[0-9;]*m//g' "$CONSOLE_LOG" | grep -q "Started ${u}" || log "not started: ${u}"
+    done
+    write_evidence
+    die "MedTech services not started within ${BOOT_TIMEOUT}s"
+  fi
+  sleep 5
+done
+BOOT_S=$(( SECONDS - BOOT_START ))
+kill "$TAIL_PID" 2>/dev/null || true
+log "MedTech services started ${BOOT_S}s after power-on"
+if grep -q "Provisioning wizard is WAITING" "$CONSOLE_LOG"; then
+  log "First-boot SSH provisioning is waiting on the console (expected on an unprovisioned image)"
+fi
+
+# 4. Service-level checks over MQTT and HTTP.
+set +e
+python3 "$REPO_ROOT/tests/e2e/qemu_smoke.py" \
+  --mqtt-port "$MQTT_PORT" \
+  --http-port "$HTTP_PORT" \
+  --vitals-schema "$SCHEMA" \
+  --broker "$BROKER_MODE" \
+  --timeout "$CHECK_TIMEOUT" \
+  --report "$LOG_DIR/report.json"
+SMOKE_RC=$?
+
+# 5. What a clinician sees: render the dashboard in headless Chromium.
+UI_RESULT=skipped
+if [[ $SMOKE_RC -eq 0 && $BROWSER_CHECK -eq 1 ]]; then
+  UI_RESULT=fail
+  python3 "$REPO_ROOT/tests/e2e/ui_browser_check.py" \
+    --url "http://127.0.0.1:${HTTP_PORT}/" \
+    --screenshot "$LOG_DIR/dashboard.png" \
+    --report "$LOG_DIR/ui-report.json" && UI_RESULT=pass
+fi
+set -e
+
+# 6. Any unit that failed during boot fails the run, even if the checks passed.
+FAILED_UNITS="$(grep -E '\[FAILED\]' "$CONSOLE_LOG" || true)"
+if [[ -n "$FAILED_UNITS" ]]; then
+  echo "$FAILED_UNITS" > "$LOG_DIR/failed-units.txt"
+  log "Units failed during boot:"
+  echo "$FAILED_UNITS"
+fi
+
+write_evidence
+
+[[ $SMOKE_RC -eq 0 ]] || die "smoke checks failed (see $LOG_DIR/report.json)"
+[[ "$UI_RESULT" != fail ]] || die "dashboard check failed (see $LOG_DIR/ui-report.json and dashboard.png)"
+[[ -z "$FAILED_UNITS" ]] || die "systemd units failed during boot"
+log "PASS"
