@@ -136,15 +136,6 @@ bitbake core-image-medtech
 
 **Output:** `yocto/build/tmp/deploy/images/qemuarm64/core-image-medtech-qemuarm64.rootfs.ext4`
 
-### `core-image-minimal` (CI sanity check)
-
-A lightweight minimal image used by CI for pull request validation. Does not
-include medtech-specific services.
-
-```bash
-bitbake core-image-minimal
-```
-
 ### Individual recipes
 
 ```bash

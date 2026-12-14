@@ -193,7 +193,6 @@ SPDX_PRETTY = "1"
 SPDX_ARCHIVE_COMPRESS = "gz"
 SPDX_INCLUDE_SOURCES = "0"
 
-MEDTECH_IMAGE_VERSION ?= "1.0.0"
 MEDTECH_IMAGE_NAME ?= "core-image-medtech"
 
 # Stamp release info and apply local account/SSH provisioning.
@@ -204,6 +203,7 @@ medtech_stamp_release() {
     cat > ${IMAGE_ROOTFS}/etc/medtech-release << EOF
 MEDTECH_IMAGE_NAME="${MEDTECH_IMAGE_NAME}"
 MEDTECH_IMAGE_VERSION="${MEDTECH_IMAGE_VERSION}"
+MEDTECH_BUILD_ID="${MEDTECH_BUILD_ID}"
 MEDTECH_BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 MEDTECH_MACHINE="${MACHINE}"
 MEDTECH_DISTRO="${DISTRO}"

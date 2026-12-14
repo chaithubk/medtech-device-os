@@ -130,6 +130,8 @@ def main() -> int:
 
     identity = [
         ("Image", f"{manifest.get('image_name', release.get('MEDTECH_IMAGE_NAME', '?'))} ({manifest.get('machine', release.get('MEDTECH_MACHINE', '?'))})"),
+        ("Image version (rootfs)", osrel.get("IMAGE_VERSION") or release.get("MEDTECH_IMAGE_VERSION", "?")),
+        ("Build ID (rootfs)", osrel.get("BUILD_ID") or release.get("MEDTECH_BUILD_ID", "?")),
         ("Build commit", commit),
         ("Image build date (rootfs)", release.get("MEDTECH_BUILD_DATE", "?")),
         ("OS (rootfs)", osrel.get("PRETTY_NAME", "?")),
