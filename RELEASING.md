@@ -12,7 +12,7 @@ Releases come from `.github/workflows/release.yml`. Nobody tags by hand.
 | `prerelease` | `true` (default): next release candidate `vX.Y.Z-rc.N`. `false`: final `vX.Y.Z`, rebuilt and re-verified, not promoted from an rc |
 | `custom_version` | optional `X.Y.Z` override; must be greater than the last final release |
 
-Then approve the **Publish release** job when the run reaches it. The release notes are generated from Conventional Commit subjects since the last final release, grouped by type, followed by the E2E evidence table.
+Then approve the **Publish release** job when the run reaches it. The release notes are rendered from `.github/release-notes/release.md`: version, base Yocto release and commit, quick start, the changelog generated from Conventional Commit subjects since the last final release, the E2E evidence table, assets and verification.
 
 ## What the pipeline enforces
 
@@ -32,6 +32,10 @@ Then approve the **Publish release** job when the run reaches it. The release no
    - creates the release as a draft, attaches every asset, then publishes it.
 
 Any failed gate means no release and no tag. Fix it on `main` and run the workflow again.
+
+## Versioning
+
+SemVer tags (`vX.Y.Z`, `vX.Y.Z-rc.N`). The version is stamped into the image as `IMAGE_VERSION` in `/usr/lib/os-release`, alongside Poky's base OS version and the source commit as `BUILD_ID`. Policy and bump rules: [docs/maintainers/release-process.md](docs/maintainers/release-process.md).
 
 ## Release assets
 

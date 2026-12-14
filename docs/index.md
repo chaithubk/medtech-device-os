@@ -59,7 +59,7 @@ Use [readme.md](readme.md) for the quick entry page.
 | File | Purpose | Audience |
 |---|---|---|
 | [CI/CD Guide](maintainers/ci-cd.md) | CI/CD workflow design and guardrails | Maintainers |
-| [Release Process](maintainers/release-process.md) | Versioning and release promotion process | Maintainers |
+| [Release Process](maintainers/release-process.md) | Versioning policy (SemVer, os-release fields, Yocto LTS alignment) | Maintainers |
 
 ### Yocto Notes
 

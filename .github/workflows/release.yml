@@ -181,6 +181,8 @@ jobs:
       IMAGE: core-image-medtech
       MACHINE: qemuarm64
     steps:
+      - uses: actions/checkout@v4
+
       - name: Download image artifact
         uses: actions/download-artifact@v4
         with:
@@ -205,6 +207,11 @@ jobs:
           (cd artifacts && sha256sum -c SHA256SUMS)
           grep -q '^| .*| ✅ pass' evidence/evidence.md || { echo "::error::E2E evidence missing or not passing"; exit 1; }
           if grep -q '❌' evidence/evidence.md; then echo "::error::E2E evidence has failing checks"; exit 1; fi
+          # The booted rootfs must identify as this release and this commit.
+          grep -qx "IMAGE_VERSION=\"\?${TAG#v}\"\?" evidence/os-release.txt \
+            || { echo "::error::rootfs os-release IMAGE_VERSION is not ${TAG#v}"; cat evidence/os-release.txt; exit 1; }
+          grep -qx "BUILD_ID=\"\?${GITHUB_SHA:0:12}\"\?" evidence/os-release.txt \
+            || { echo "::error::rootfs os-release BUILD_ID is not ${GITHUB_SHA:0:12}"; exit 1; }
 
           mkdir -p release
           BASE="${IMAGE}-${MACHINE}-${TAG}"
@@ -222,20 +229,43 @@ jobs:
           ls -l release
 
       - name: Write release notes
+        env:
+          CHANNEL: ${{ inputs.prerelease && 'release candidate' || 'final release' }}
         run: |
           set -euo pipefail
-          {
-            cat changelog.md
-            echo ""
-            cat evidence/evidence.md
-            echo ""
-            echo "## Verify"
-            echo ""
-            echo '```bash'
-            echo "sha256sum -c SHA256SUMS"
-            echo "gh attestation verify ${IMAGE}-${MACHINE}-${TAG}-bundle.tar.gz --repo ${GITHUB_REPOSITORY}"
-            echo '```'
-          } > release-notes.md
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+
+          env = os.environ
+          osrel = dict(
+              (k, v.strip('"'))
+              for k, v in (l.split("=", 1) for l in Path("evidence/os-release.txt").read_text().splitlines() if "=" in l)
+          )
+          poky = next(l.split()[3] for l in Path("yocto/layers.lock").read_text().splitlines() if l.startswith("poky "))
+          tag, sha = env["TAG"], env["GITHUB_SHA"]
+          values = {
+              "TAG": tag,
+              "VERSION": tag[1:],
+              "CHANNEL": env["CHANNEL"],
+              "IMAGE": env["IMAGE"],
+              "MACHINE": env["MACHINE"],
+              "BASE": f"{env['IMAGE']}-{env['MACHINE']}-{tag}",
+              "YOCTO_VERSION": osrel.get("VERSION_ID", "?"),
+              "YOCTO_CODENAME": osrel.get("VERSION_CODENAME", "?"),
+              "POKY_REV": poky[:12],
+              "COMMIT": sha,
+              "SHORT_SHA": sha[:12],
+              "REPO": env["GITHUB_REPOSITORY"],
+              "REPO_URL": f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}",
+              "APPROVER": env["GITHUB_ACTOR"],
+              "CHANGELOG": Path("changelog.md").read_text().strip(),
+              "EVIDENCE": Path("evidence/evidence.md").read_text().strip(),
+          }
+          body = Path(".github/release-notes/release.md").read_text()
+          body = re.sub(r"\{\{([A-Z_]+)\}\}", lambda m: values[m.group(1)], body)
+          Path("release-notes.md").write_text(body)
+          PY
           cat release-notes.md
 
       - name: Attest build provenance
@@ -254,7 +284,7 @@ jobs:
           # Draft and attach every asset first; nothing is public and no tag exists
           # until all of it succeeded.
           RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases" \
-            -f tag_name="${TAG}" -f target_commitish="${GITHUB_SHA}" -f name="MedTech Device OS ${TAG}" \
+            -f tag_name="${TAG}" -f target_commitish="${GITHUB_SHA}" -f name="MedTech Device OS ${TAG#v}" \
             -F body=@release-notes.md -F draft=true -F prerelease="${PRERELEASE}" \
             -f make_latest="$([[ "$PRERELEASE" == true ]] && echo false || echo true)" --jq .id)"
           for f in release/*; do
@@ -264,7 +294,7 @@ jobs:
 
           # Annotated tag on the exact commit that was built and verified, then publish.
           TAG_OBJ="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags" \
-            -f tag="${TAG}" -f message="MedTech Device OS ${TAG} (approved by ${GITHUB_ACTOR})" \
+            -f tag="${TAG}" -f message="MedTech Device OS ${TAG#v} (released by ${GITHUB_ACTOR})" \
             -f object="${GITHUB_SHA}" -f type=commit --jq .sha)"
           gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${TAG_OBJ}" --jq .ref
           gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" -F draft=false --jq .html_url \

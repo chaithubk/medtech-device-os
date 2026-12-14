@@ -220,7 +220,8 @@ if [[ -f "$WORKDIR_ABS/SHA256SUMS" ]]; then
   log "Verifying checksums"
   (
     cd "$WORKDIR_ABS"
-    sha256sum -c SHA256SUMS
+    # SHA256SUMS also lists assets this script does not download (SBOM, evidence).
+    sha256sum -c --ignore-missing SHA256SUMS
   ) || die "Checksum verification failed"
 else
   log "SHA256SUMS not present; skipping checksum verification"

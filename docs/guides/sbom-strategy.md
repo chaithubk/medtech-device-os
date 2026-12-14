@@ -40,13 +40,6 @@ Workflow: `.github/workflows/build-image.yml`, called by `ci.yml`, `nightly.yml`
 - SPDX is on for every image build, PRs included, so task hashes match the sstate cache.
 - A build that collects no SPDX archive fails. Releases attach it as `<image>-<tag>.spdx.tar.zst`.
 
-### On-demand minimal workflow
-
-Workflow: `.github/workflows/core-image-minimal-ondemand.yml`
-
-- Manual run only
-- Set `spdx_enabled=true` when SPDX output is required
-
 ## Output and artifact locations
 
 When enabled:
