@@ -1,25 +1,22 @@
 # Releasing medtech-device-os
 
-Releases come from `.github/workflows/release.yml`. A maintainer pushes an annotated tag on a commit that is already on `main`; CI does the rest.
-
-| Tag | Result |
-|---|---|
-| `vX.Y.Z-rc.N` | Prerelease |
-| `vX.Y.Z` | Release, marked latest. Rebuilt and re-verified from its own tag, not promoted from an rc |
+Releases come from `.github/workflows/release.yml`. Nobody tags by hand.
 
 ## Cut a release
 
-```bash
-git fetch origin && git switch --detach origin/main
-git tag -a v2.0.0-rc.1 -m "v2.0.0-rc.1: <one-line summary>" -m "<what changed and why it matters>"
-git push origin v2.0.0-rc.1
-```
+**Actions → Release → Run workflow** (branch `main`), then choose:
 
-The tag annotation becomes the top of the release notes.
+| Input | Effect |
+|---|---|
+| `bump_type` | `patch`, `minor` or `major`, counted from the last final release |
+| `prerelease` | `true` (default): next release candidate `vX.Y.Z-rc.N`. `false`: final `vX.Y.Z`, rebuilt and re-verified, not promoted from an rc |
+| `custom_version` | optional `X.Y.Z` override; must be greater than the last final release |
+
+Then approve the **Publish release** job when the run reaches it. The release notes are generated from Conventional Commit subjects since the last final release, grouped by type, followed by the E2E evidence table.
 
 ## What the pipeline enforces
 
-1. **Validate release tag:** the tag is `vX.Y.Z` or `vX.Y.Z-rc.N` and annotated, its commit is on `main`, and no release exists for it yet.
+1. **Plan release:** the run is on `main`, the computed tag does not exist yet, and there are commits since the last final release.
 2. **Build and verify:** the same jobs as `main` (`device-build-smart.yml`):
    - layers pinned by `yocto/layers.lock`;
    - SPDX SBOM on;
@@ -30,10 +27,11 @@ The tag annotation becomes the top of the release notes.
    The main sstate cache is restored read-only, so a release never writes the cache.
 3. **Publish release:** waits for approval on the `release` environment, then:
    - re-checks `SHA256SUMS` and requires passing E2E evidence and exactly one SBOM;
+   - creates an annotated tag on the exact commit that was built, only at publish time;
    - attests build provenance for the bundle, SBOM and manifest;
    - creates the release as a draft, attaches every asset, then publishes it.
 
-Any failed gate means no release. Fix it on `main` and cut the next rc.
+Any failed gate means no release and no tag. Fix it on `main` and run the workflow again.
 
 ## Release assets
 
@@ -58,4 +56,4 @@ These are set by a maintainer in GitHub settings. Nothing in this repository can
 
 - **Environment `release`:** add required reviewers. Without them, publish runs without approval.
 - **Immutable releases:** turn on (Settings → General → Releases), so a published release's assets and tag cannot change.
-- **Tag ruleset for `v*`:** restrict creation to maintainers, and block update and deletion.
+- **Tag ruleset for `v*`:** block update and deletion, so a published tag never moves.

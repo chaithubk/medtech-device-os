@@ -1,105 +1,186 @@
 name: Release
 
-# Release train: a maintainer pushes an annotated tag on a main commit.
-#   vX.Y.Z-rc.N  -> prerelease
-#   vX.Y.Z       -> release (rebuilt and re-verified from its own tag)
-# The tagged commit goes through the same build, SBOM, packaging and QEMU E2E
-# gates as main (device-build-smart.yml), restoring the main sstate cache
-# read-only. Publishing waits for approval on the `release` environment.
+# One click: Actions -> Release -> Run workflow (on main), pick the bump.
+#   prerelease: true  -> next vX.Y.Z-rc.N (release candidate)
+#   prerelease: false -> vX.Y.Z (final; rebuilt and re-verified, not promoted)
+# The commit goes through the same build, SBOM, packaging and QEMU E2E gates as
+# main (device-build-smart.yml). Publishing waits for approval on the `release`
+# environment; the workflow creates the tag only when it publishes.
 on:
-  push:
-    tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
-      - 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      bump_type:
+        description: Version bump from the last final release
+        required: true
+        default: minor
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+      prerelease:
+        description: Release candidate (vX.Y.Z-rc.N) instead of a final release
+        required: true
+        default: true
+        type: boolean
+      custom_version:
+        description: Override the computed X.Y.Z (optional, for example 2.0.0)
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref_name }}
+  group: release
   cancel-in-progress: false
 
 jobs:
-  validate-tag:
-    name: Validate release tag
+  plan:
+    name: Plan release
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     outputs:
-      version: ${{ steps.tag.outputs.version }}
-      prerelease: ${{ steps.tag.outputs.prerelease }}
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
     steps:
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Releases are cut from main only (ran on ${GITHUB_REF})."
+          exit 1
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Check tag shape, annotation, ancestry and uniqueness
-        id: tag
+      - name: Resolve version
+        id: version
         env:
-          TAG: ${{ github.ref_name }}
-          GH_TOKEN: ${{ github.token }}
+          BUMP: ${{ inputs.bump_type }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          CUSTOM: ${{ inputs.custom_version }}
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-rc\.[0-9]+)?$ ]] || { echo "::error::Tag $TAG is not vX.Y.Z or vX.Y.Z-rc.N"; exit 1; }
-          VERSION="${TAG#v}"
-          PRERELEASE=false
-          [[ -n "${BASH_REMATCH[2]}" ]] && PRERELEASE=true
-
-          git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}" main
-          if [[ "$(git cat-file -t "refs/tags/${TAG}")" != "tag" ]]; then
-            echo "::error::${TAG} is a lightweight tag. Release tags must be annotated (git tag -a): the annotation is the release summary."
-            exit 1
-          fi
-          COMMIT="$(git rev-parse "${TAG}^{commit}")"
-          if ! git merge-base --is-ancestor "$COMMIT" origin/main; then
-            echo "::error::${TAG} points at ${COMMIT}, which is not on main. Release only reviewed, merged commits."
-            exit 1
-          fi
-          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" >/dev/null 2>&1; then
-            echo "::error::A release for ${TAG} already exists. Published releases are immutable; cut a new tag."
-            exit 1
+          git fetch --force --tags origin
+          LAST="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)"
+          LAST="${LAST:-v0.0.0}"
+          IFS=. read -r MA MI PA <<< "${LAST#v}"
+          if [[ -n "$CUSTOM" ]]; then
+            NEXT="${CUSTOM#v}"
+            [[ "$NEXT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::custom_version must be X.Y.Z"; exit 1; }
+            if [[ "$(printf '%s\n%s\n' "${LAST#v}" "$NEXT" | sort -V | tail -n 1)" != "$NEXT" || "$NEXT" == "${LAST#v}" ]]; then
+              echo "::error::${NEXT} must be greater than the last final release ${LAST}"; exit 1
+            fi
+          else
+            case "$BUMP" in
+              major) NEXT="$((MA + 1)).0.0" ;;
+              minor) NEXT="${MA}.$((MI + 1)).0" ;;
+              patch) NEXT="${MA}.${MI}.$((PA + 1))" ;;
+            esac
           fi
 
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+          if [[ "$PRERELEASE" == "true" ]]; then
+            N="$(git tag --list "v${NEXT}-rc.*" | sed -n 's/.*-rc\.\([0-9]\+\)$/\1/p' | sort -n | tail -n 1)"
+            TAG="v${NEXT}-rc.$(( ${N:-0} + 1 ))"
+          else
+            TAG="v${NEXT}"
+          fi
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "::error::Tag ${TAG} already exists. Published releases are immutable."; exit 1
+          fi
+
           {
-            echo "### Release ${TAG}"
+            echo "tag=${TAG}"
+            echo "version=${TAG#v}"
+            echo "last=${LAST}"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Release plan: ${TAG}"
             echo ""
             echo "| | |"
             echo "|---|---|"
-            echo "| Commit | \`${COMMIT}\` |"
-            echo "| Prerelease | ${PRERELEASE} |"
-            echo "| Tagger | $(git for-each-ref "refs/tags/${TAG}" --format='%(taggername)') |"
+            echo "| Commit | \`${GITHUB_SHA}\` |"
+            echo "| Previous final release | ${LAST} |"
+            echo "| Requested by | ${GITHUB_ACTOR} |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Write changelog
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          LAST: ${{ steps.version.outputs.last }}
+        run: |
+          set -euo pipefail
+          RANGE="HEAD"
+          git rev-parse -q --verify "refs/tags/${LAST}" >/dev/null && RANGE="${LAST}..HEAD"
+          COMMITS="$(git log --no-merges --pretty=format:'%s (%h)' "$RANGE")"
+          [[ -n "$COMMITS" ]] || { echo "::error::No commits since ${LAST}. Refusing an empty release."; exit 1; }
+
+          declare -A TITLES=(
+            [feat]="🚀 New Features" [fix]="🐛 Bug Fixes" [perf]="⚡ Performance"
+            [security]="🔒 Security" [ci]="🔧 Maintenance" [docs]="📝 Documentation"
+            [test]="🧪 Tests" [other]="📦 Other Changes"
+          )
+          ORDER=(feat fix perf security ci docs test other)
+          declare -A LINES=()
+          while IFS= read -r line; do
+            [[ -z "$line" ]] && continue
+            type="$(sed -nE 's/^([a-z]+)(\([^)]*\))?!?: .*/\1/p' <<<"$line")"
+            case "$type" in
+              feat|fix|perf|docs|test) key="$type" ;;
+              sec|security) key=security ;;
+              chore|ci|build|refactor|style|revert) key=ci ;;
+              *) key=other ;;
+            esac
+            LINES[$key]+="- ${line}"$'\n'
+          done <<< "$COMMITS"
+
+          {
+            echo "## What's Changed in ${TAG} ($(date -u +%F))"
+            echo ""
+            echo "Changes since ${LAST}."
+            echo ""
+            for k in "${ORDER[@]}"; do
+              [[ -n "${LINES[$k]:-}" ]] || continue
+              echo "### ${TITLES[$k]}"
+              echo ""
+              printf '%s\n' "${LINES[$k]}"
+            done
+          } > changelog.md
+          cat changelog.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-changelog
+          path: changelog.md
+          retention-days: 30
 
   build:
     name: Build and verify
-    needs: validate-tag
+    needs: plan
     uses: ./.github/workflows/device-build-smart.yml
     with:
-      image_version: ${{ needs.validate-tag.outputs.version }}
+      image_version: ${{ needs.plan.outputs.version }}
     permissions:
       contents: read
 
   publish:
     name: Publish release
-    needs: [validate-tag, build]
+    needs: [plan, build]
     runs-on: ubuntu-22.04
     timeout-minutes: 20
-    # Add required reviewers to this environment so a person approves every publish.
+    # Required reviewers on this environment make every publish a deliberate approval.
     environment: release
     permissions:
       contents: write
       id-token: write
       attestations: write
     env:
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      PRERELEASE: ${{ inputs.prerelease }}
       IMAGE: core-image-medtech
       MACHINE: qemuarm64
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
       - name: Download image artifact
         uses: actions/download-artifact@v4
         with:
@@ -111,6 +192,12 @@ jobs:
         with:
           name: qemu-e2e-evidence-${{ github.sha }}
           path: evidence
+
+      - name: Download changelog
+        uses: actions/download-artifact@v4
+        with:
+          name: release-changelog
+          path: .
 
       - name: Assemble release assets
         run: |
@@ -133,27 +220,16 @@ jobs:
           cp evidence/evidence.html "release/${BASE}-e2e-evidence.html"
           (cd release && sha256sum -- * > SHA256SUMS)
           ls -l release
-          cat release/SHA256SUMS
 
       - name: Write release notes
         run: |
           set -euo pipefail
-          git fetch --force --tags origin
-          PREV="$(git describe --tags --abbrev=0 --match 'v[0-9]*' "${TAG}^" 2>/dev/null || true)"
           {
-            git for-each-ref "refs/tags/${TAG}" --format='%(contents:subject)%0a%0a%(contents:body)'
+            cat changelog.md
             echo ""
-            sed 's/^## /### /' evidence/evidence.md
+            cat evidence/evidence.md
             echo ""
-            echo "### Changes since ${PREV:-the first commit}"
-            echo ""
-            if [[ -n "$PREV" ]]; then
-              git log --no-merges --format='- %s (%h)' "${PREV}..${TAG}"
-            else
-              git log --no-merges --format='- %s (%h)' -n 50 "${TAG}"
-            fi
-            echo ""
-            echo "### Verify"
+            echo "## Verify"
             echo ""
             echo '```bash'
             echo "sha256sum -c SHA256SUMS"
@@ -170,21 +246,26 @@ jobs:
             release/*.spdx.tar.zst
             release/*-manifest.json
 
-      - name: Create release
+      - name: Tag and publish
         env:
           GH_TOKEN: ${{ github.token }}
-          PRERELEASE: ${{ needs.validate-tag.outputs.prerelease }}
         run: |
           set -euo pipefail
-          # Draft first, attach every asset, then publish, so the release never
-          # appears with a partial asset set.
+          # Draft and attach every asset first; nothing is public and no tag exists
+          # until all of it succeeded.
           RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases" \
-            -f tag_name="${TAG}" -f name="MedTech Device OS ${TAG}" \
+            -f tag_name="${TAG}" -f target_commitish="${GITHUB_SHA}" -f name="MedTech Device OS ${TAG}" \
             -F body=@release-notes.md -F draft=true -F prerelease="${PRERELEASE}" \
             -f make_latest="$([[ "$PRERELEASE" == true ]] && echo false || echo true)" --jq .id)"
           for f in release/*; do
             gh api -X POST "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?name=$(basename "$f")" \
               -H "Content-Type: application/octet-stream" --input "$f" --jq .name
           done
+
+          # Annotated tag on the exact commit that was built and verified, then publish.
+          TAG_OBJ="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags" \
+            -f tag="${TAG}" -f message="MedTech Device OS ${TAG} (approved by ${GITHUB_ACTOR})" \
+            -f object="${GITHUB_SHA}" -f type=commit --jq .sha)"
+          gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${TAG_OBJ}" --jq .ref
           gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" -F draft=false --jq .html_url \
             | tee -a "$GITHUB_STEP_SUMMARY"
