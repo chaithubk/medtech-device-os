@@ -213,6 +213,51 @@ jobs:
           CACHE_HIT_KEY: ${{ steps.setup.outputs.cache_hit_key }}
         run: bash scripts/ci-runner-telemetry.sh report
 
+  cache-gc:
+    name: Prune old sstate cache entries
+    # Each main save is a new immutable entry (run id in the key) and restores
+    # only use the newest, so older entries are dead weight in the 10 GB cache.
+    # Keep the newest entry of the current scope and delete the rest. Runs only
+    # where the cache is written; no repository code is checked out here.
+    needs: build
+    if: inputs.save_cache && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SCOPE_PREFIX: yocto-sstate-scarthgap-qemuarm64-v1-
+    steps:
+      - name: Delete superseded sstate entries
+        run: |
+          set -euo pipefail
+          entries="$(gh api "repos/${GITHUB_REPOSITORY}/actions/caches?key=yocto-sstate-&ref=refs/heads/main&sort=created_at&direction=desc&per_page=100" \
+            --jq '.actions_caches[] | "\(.id)\t\(.key)\t\(.size_in_bytes)"')"
+          keep="$(printf '%s\n' "$entries" | awk -F'\t' -v p="$SCOPE_PREFIX" 'index($2, p) == 1 {print $1; exit}')"
+          if [[ -z "$keep" ]]; then
+            echo "No entry for ${SCOPE_PREFIX}; nothing to prune."
+            exit 0
+          fi
+          {
+            echo "### sstate cache entries"
+            echo "| Key | Size | Action |"
+            echo "|---|---:|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          freed=0
+          while IFS=$'\t' read -r id key size; do
+            [[ -z "$id" ]] && continue
+            if [[ "$id" == "$keep" ]]; then
+              action="kept (newest)"
+            else
+              gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${id}" >/dev/null
+              action="deleted"
+              freed=$((freed + size))
+            fi
+            echo "| \`${key}\` | $(numfmt --to=iec --suffix=B "$size") | ${action} |" >> "$GITHUB_STEP_SUMMARY"
+          done <<< "$entries"
+          echo "Freed $(numfmt --to=iec --suffix=B "$freed")" | tee -a "$GITHUB_STEP_SUMMARY"
+
   qemu-e2e:
     name: QEMU smoke
     needs: build

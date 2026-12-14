@@ -79,4 +79,4 @@ jobs:
       restore_cache: ${{ needs.gate.outputs.cold != 'true' }}
     permissions:
       contents: read
-      actions: read
+      actions: write  # cache-gc job on main; the build job itself stays read-only

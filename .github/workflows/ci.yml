@@ -191,7 +191,7 @@ jobs:
       save_cache: ${{ github.event_name == 'push' }}
     permissions:
       contents: read
-      actions: read
+      actions: write  # cache-gc job on main; the build job itself stays read-only
 
   ci-status:
     name: CI Status

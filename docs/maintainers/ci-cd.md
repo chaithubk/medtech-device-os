@@ -53,6 +53,7 @@ Superseded PR runs are cancelled. Builds on `main` always finish so the cache is
 
 - **Writers:** only pushes to `main` (`ci.yml`) and the warm nightly. Pull requests and releases restore read-only, so untrusted content never seeds objects a release reuses.
 - **Key:** `yocto-sstate-<scope>-<layers.lock hash>-<run>`, falling back to the newest entry of the scope. `yocto-sstate-save` prunes to a budget below the 10 GB limit.
+- **Retention:** after a successful save on `main`, the `cache-gc` job in `build-image.yml` deletes every older `yocto-sstate-*` entry and keeps only the newest, so steady state is one entry (about 1.3 GB) instead of one per `main` build.
 - **Cold build:** the monthly nightly restores nothing and saves nothing. It is the reproducibility and cache-poisoning check.
 
 ## Failure handling
