@@ -70,6 +70,12 @@ Use [readme.md](readme.md) for the quick entry page.
 | [ADR-005](adr/ADR-005-spdx-sbom.md) | SPDX 2.2 for the SBOM |
 | [ADR-006](adr/ADR-006-cicd-release-pipeline.md) | CI/CD and release pipeline on free GitHub-hosted runners |
 
+### Learnings
+
+| File | Purpose |
+|---|---|
+| [CI/CD pipeline rework (2026-12)](learnings/2026-12-cicd-pipeline-rework.md) | What the pipeline was, what changed, lessons and open items |
+
 ### Yocto Notes
 
 | File | Purpose |

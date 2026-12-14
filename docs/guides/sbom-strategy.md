@@ -79,7 +79,7 @@ Generated SPDX output remains compatible with:
 
 ### Planned
 
-- CVE report on releases (deferred, see [ADR-006](../adr/ADR-006-cicd-release-pipeline.md#10-cve-report-deferred))
+- CVE report on releases (deferred, see [ADR-006](../adr/ADR-006-cicd-release-pipeline.md#alternatives-rejected))
 
 ### Investigating
 
