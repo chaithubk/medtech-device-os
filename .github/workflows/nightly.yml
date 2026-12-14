@@ -79,3 +79,4 @@ jobs:
       restore_cache: ${{ needs.gate.outputs.cold != 'true' }}
     permissions:
       contents: read
+      actions: read

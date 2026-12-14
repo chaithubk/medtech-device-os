@@ -191,6 +191,7 @@ jobs:
       save_cache: ${{ github.event_name == 'push' }}
     permissions:
       contents: read
+      actions: read
 
   ci-status:
     name: CI Status

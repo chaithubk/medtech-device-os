@@ -166,6 +166,7 @@ jobs:
       keep_going: false
     permissions:
       contents: read
+      actions: read
 
   publish:
     name: Publish release
