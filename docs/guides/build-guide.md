@@ -89,12 +89,13 @@ chown -R builder:builder /workspace
 
 ### 3. Clone Yocto layers
 
+Layers are pinned by commit in `yocto/layers.lock`. Check them out with:
+
 ```bash
-cd yocto
-git clone -b scarthgap --depth 1 https://git.yoctoproject.org/git/poky poky
-git clone -b scarthgap --depth 1 https://github.com/openembedded/meta-openembedded.git meta-openembedded
-git clone -b scarthgap --depth 1 https://github.com/TimesysGit/meta-timesys.git meta-timesys
+bash scripts/clone-with-retry.sh
 ```
+
+Do not clone branch tips by hand: CI and releases build from the pinned commits, so a local build from a different revision is not comparable.
 
 ### 4. Initialize build environment
 

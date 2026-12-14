@@ -23,6 +23,7 @@ runs:
       run: |
         bash scripts/ci-sstate-prune.sh yocto/build yocto/sstate-cache \
           "${RUNNER_TEMP}/sstate-restored.txt" "${{ inputs.budget_gb }}" >> "$GITHUB_OUTPUT"
+        echo "lock_hash=$(sha256sum yocto/layers.lock | cut -c1-12)" >> "$GITHUB_OUTPUT"
 
     - name: Save sstate cache
       if: steps.prune.outputs.save == 'true'
@@ -31,4 +32,4 @@ runs:
         path: |
           yocto/sstate-cache
           yocto/build/cache/hashserv.db
-        key: yocto-sstate-${{ inputs.cache_scope }}-${{ github.run_id }}-${{ github.run_attempt }}
+        key: yocto-sstate-${{ inputs.cache_scope }}-${{ steps.prune.outputs.lock_hash }}-${{ github.run_id }}-${{ github.run_attempt }}
