@@ -18,6 +18,14 @@ on:
     # Nightly full image on main: keeps the sstate cache warm for pull requests
     # (Actions cache entries unused for 7 days are evicted).
     - cron: '30 20 * * *'
+  # release.yml builds and verifies the tagged commit through this workflow,
+  # so a release passes exactly the same build, packaging and E2E gates.
+  workflow_call:
+    inputs:
+      image_version:
+        description: 'Version stamped into /etc/medtech-release (MEDTECH_IMAGE_VERSION).'
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       spdx_enabled:
@@ -376,8 +384,19 @@ jobs:
           echo "Internal keyed mode selected: admin SSH public key file configured."
 
       - name: Apply CI local.conf toggles
+        env:
+          IMAGE_VERSION_INPUT: ${{ inputs.image_version }}
         run: |
           LOCAL_CONF="yocto/build/conf/local.conf"
+
+          if [[ -n "${IMAGE_VERSION_INPUT:-}" ]]; then
+            if [[ ! "${IMAGE_VERSION_INPUT}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
+              echo "Invalid image_version: ${IMAGE_VERSION_INPUT}"
+              exit 2
+            fi
+            echo "MEDTECH_IMAGE_VERSION = \"${IMAGE_VERSION_INPUT}\"" >> "${LOCAL_CONF}"
+            echo "Image version stamped: ${IMAGE_VERSION_INPUT}"
+          fi
 
           # Vigiles: enable only if explicitly requested AND key is available
           if [[ "${VIGILES_ENABLED}" == "true" && -n "${VIGILES_KEY_FILE:-}" ]]; then

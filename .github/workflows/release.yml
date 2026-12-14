@@ -1,0 +1,190 @@
+name: Release
+
+# Release train: a maintainer pushes an annotated tag on a main commit.
+#   vX.Y.Z-rc.N  -> prerelease
+#   vX.Y.Z       -> release (rebuilt and re-verified from its own tag)
+# The tagged commit goes through the same build, SBOM, packaging and QEMU E2E
+# gates as main (device-build-smart.yml), restoring the main sstate cache
+# read-only. Publishing waits for approval on the `release` environment.
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  validate-tag:
+    name: Validate release tag
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check tag shape, annotation, ancestry and uniqueness
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-rc\.[0-9]+)?$ ]] || { echo "::error::Tag $TAG is not vX.Y.Z or vX.Y.Z-rc.N"; exit 1; }
+          VERSION="${TAG#v}"
+          PRERELEASE=false
+          [[ -n "${BASH_REMATCH[2]}" ]] && PRERELEASE=true
+
+          git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}" main
+          if [[ "$(git cat-file -t "refs/tags/${TAG}")" != "tag" ]]; then
+            echo "::error::${TAG} is a lightweight tag. Release tags must be annotated (git tag -a): the annotation is the release summary."
+            exit 1
+          fi
+          COMMIT="$(git rev-parse "${TAG}^{commit}")"
+          if ! git merge-base --is-ancestor "$COMMIT" origin/main; then
+            echo "::error::${TAG} points at ${COMMIT}, which is not on main. Release only reviewed, merged commits."
+            exit 1
+          fi
+          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" >/dev/null 2>&1; then
+            echo "::error::A release for ${TAG} already exists. Published releases are immutable; cut a new tag."
+            exit 1
+          fi
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Release ${TAG}"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Commit | \`${COMMIT}\` |"
+            echo "| Prerelease | ${PRERELEASE} |"
+            echo "| Tagger | $(git for-each-ref "refs/tags/${TAG}" --format='%(taggername)') |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build and verify
+    needs: validate-tag
+    uses: ./.github/workflows/device-build-smart.yml
+    with:
+      image_version: ${{ needs.validate-tag.outputs.version }}
+    permissions:
+      contents: read
+
+  publish:
+    name: Publish release
+    needs: [validate-tag, build]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    # Add required reviewers to this environment so a person approves every publish.
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ github.ref_name }}
+      IMAGE: core-image-medtech
+      MACHINE: qemuarm64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download image artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: qemu-image-medtech
+          path: artifacts
+
+      - name: Download E2E evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: qemu-e2e-evidence-${{ github.sha }}
+          path: evidence
+
+      - name: Assemble release assets
+        run: |
+          set -euo pipefail
+          (cd artifacts && sha256sum -c SHA256SUMS)
+          grep -q '^| .*| ✅ pass' evidence/evidence.md || { echo "::error::E2E evidence missing or not passing"; exit 1; }
+          if grep -q '❌' evidence/evidence.md; then echo "::error::E2E evidence has failing checks"; exit 1; fi
+
+          mkdir -p release
+          BASE="${IMAGE}-${MACHINE}-${TAG}"
+          cp "artifacts/${IMAGE}-${MACHINE}-bundle.tar.gz" "release/${BASE}-bundle.tar.gz"
+          cp "artifacts/${IMAGE}-${MACHINE}-manifest.json" "release/${BASE}-manifest.json"
+          mapfile -t SBOM < <(find artifacts/spdx -maxdepth 1 -type f -name '*.spdx.tar.zst' 2>/dev/null | sort)
+          if [[ ${#SBOM[@]} -ne 1 ]]; then
+            echo "::error::Expected exactly one SPDX SBOM archive, found ${#SBOM[@]}. A release without an SBOM is a failed release."
+            exit 1
+          fi
+          cp "${SBOM[0]}" "release/${BASE}.spdx.tar.zst"
+          cp evidence/evidence.png "release/${BASE}-e2e-evidence.png"
+          cp evidence/evidence.html "release/${BASE}-e2e-evidence.html"
+          (cd release && sha256sum -- * > SHA256SUMS)
+          ls -l release
+          cat release/SHA256SUMS
+
+      - name: Write release notes
+        run: |
+          set -euo pipefail
+          git fetch --force --tags origin
+          PREV="$(git describe --tags --abbrev=0 --match 'v[0-9]*' "${TAG}^" 2>/dev/null || true)"
+          {
+            git for-each-ref "refs/tags/${TAG}" --format='%(contents:subject)%0a%0a%(contents:body)'
+            echo ""
+            sed 's/^## /### /' evidence/evidence.md
+            echo ""
+            echo "### Changes since ${PREV:-the first commit}"
+            echo ""
+            if [[ -n "$PREV" ]]; then
+              git log --no-merges --format='- %s (%h)' "${PREV}..${TAG}"
+            else
+              git log --no-merges --format='- %s (%h)' -n 50 "${TAG}"
+            fi
+            echo ""
+            echo "### Verify"
+            echo ""
+            echo '```bash'
+            echo "sha256sum -c SHA256SUMS"
+            echo "gh attestation verify ${IMAGE}-${MACHINE}-${TAG}-bundle.tar.gz --repo ${GITHUB_REPOSITORY}"
+            echo '```'
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            release/*.tar.gz
+            release/*.spdx.tar.zst
+            release/*-manifest.json
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ needs.validate-tag.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          # Draft first, attach every asset, then publish, so the release never
+          # appears with a partial asset set.
+          RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases" \
+            -f tag_name="${TAG}" -f name="MedTech Device OS ${TAG}" \
+            -F body=@release-notes.md -F draft=true -F prerelease="${PRERELEASE}" \
+            -f make_latest="$([[ "$PRERELEASE" == true ]] && echo false || echo true)" --jq .id)"
+          for f in release/*; do
+            gh api -X POST "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?name=$(basename "$f")" \
+              -H "Content-Type: application/octet-stream" --input "$f" --jq .name
+          done
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" -F draft=false --jq .html_url \
+            | tee -a "$GITHUB_STEP_SUMMARY"
