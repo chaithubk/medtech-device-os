@@ -25,6 +25,9 @@ Then approve the **Publish release** job when the run reaches it. The release no
    - the QEMU E2E smoke against the packaged artifact.
 
    The main sstate cache is restored read-only, so a release never writes the cache.
+   If no cache entry exists (evicted after 7 days unused), the build fails at setup
+   instead of starting a cold build near the 6 h limit: run Actions → Nightly on
+   `main`, then retry. The release build stops at the first failed task (no `-k`).
 3. **Publish release:** waits for approval on the `release` environment, then:
    - re-checks `SHA256SUMS` and requires passing E2E evidence and exactly one SBOM;
    - creates an annotated tag on the exact commit that was built, only at publish time;

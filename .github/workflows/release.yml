@@ -161,6 +161,9 @@ jobs:
     uses: ./.github/workflows/build-image.yml
     with:
       image_version: ${{ needs.plan.outputs.version }}
+      # Restore main's cache read-only and refuse a cold build; stop at the first error.
+      require_warm_cache: true
+      keep_going: false
     permissions:
       contents: read
 
