@@ -25,7 +25,7 @@ These rules apply to every branch, commit, PR description and review comment in 
 bash scripts/preflight-check.sh
 bash scripts/verify-release-package.sh --image-name core-image-medtech   # after packaging
 ```
-Full image builds run in `Smart Device OS Build`; do not add `-dev`, SDK, Vulkan, Wayland or X11 packages to the image.
+Full image builds run in `.github/workflows/build-image.yml` (via `ci.yml`, `nightly.yml`, `release.yml`); do not add `-dev`, SDK, Vulkan, Wayland or X11 packages to the image.
 
 ## Repo notes
 

@@ -33,12 +33,12 @@ SPDX_DEPLOY_DIR = "${DEPLOY_DIR_IMAGE}/spdx"
 
 ## CI / Workflow usage
 
-### Smart build workflow
+### Image build workflow
 
-Workflow: `.github/workflows/device-build-smart.yml`
+Workflow: `.github/workflows/build-image.yml`, called by `ci.yml`, `nightly.yml` and `release.yml`.
 
-- Default for push/PR: `spdx_enabled=false`
-- Manual run: set `spdx_enabled=true` in `workflow_dispatch`
+- SPDX is on for every image build, PRs included, so task hashes match the sstate cache.
+- A build that collects no SPDX archive fails. Releases attach it as `<image>-<tag>.spdx.tar.zst`.
 
 ### On-demand minimal workflow
 

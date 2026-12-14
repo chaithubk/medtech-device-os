@@ -1,0 +1,74 @@
+name: Yocto failure forensics
+description: >-
+  After a failed bitbake run: print the failed tasks and their log tails, host
+  tool versions, and the failed recipe's config.log, then upload that recipe's
+  task logs, run scripts and bitbake -e output. Call with if: failure().
+inputs:
+  build_dir:
+    description: Yocto build directory containing build.log
+    required: false
+    default: yocto/build
+  artifact_name:
+    description: Name of the uploaded debug artifact
+    required: false
+    default: yocto-debug-failed-recipe
+runs:
+  using: composite
+  steps:
+    - name: Print failed task logs
+      shell: bash
+      working-directory: ${{ inputs.build_dir }}
+      run: |
+        set +e
+        echo "=== FAILED TASKS ==="
+        grep -nE "ERROR: Task \([^)]*\) failed|ERROR:" build.log 2>/dev/null | tail -n 40
+
+        echo ""
+        echo "=== HOST TOOL VERSIONS ==="
+        for t in autoconf automake libtoolize gettext autopoint bison flex patch diff; do
+          "$t" --version 2>/dev/null | head -n 1
+        done
+
+        FAILED_BB="$(grep -E "ERROR: Task \([^)]*\.bb:[^)]+\) failed" build.log 2>/dev/null | tail -n 1 \
+          | sed -E 's#.*Task \(([^)]*\.bb):[^)]*\).*#\1#')"
+        FAILED_PN="$(basename "${FAILED_BB:-}" .bb)"
+        FAILED_PN="${FAILED_PN%_*}"
+        echo "FAILED_PN=${FAILED_PN}" >> "$GITHUB_ENV"
+        echo ""
+        echo "=== FAILED RECIPE: ${FAILED_PN:-<unknown>} ==="
+
+        # Logfiles bitbake names explicitly, then the newest task logs of the failed recipe.
+        grep -oE "Logfile of failure stored in: [^ ]+" build.log 2>/dev/null | awk '{print $NF}' | sort -u \
+          | while read -r log; do echo "--- ${log}"; tail -n 120 "$log"; done
+        if [[ -n "$FAILED_PN" ]]; then
+          find tmp/work -type f -path "*/${FAILED_PN}/*/temp/log.do_*" 2>/dev/null | sort | tail -n 6 \
+            | while read -r log; do echo "--- ${log}"; tail -n 120 "$log"; done
+          find tmp/work -type f -path "*/${FAILED_PN}/*/build/config.log" -print -exec tail -n 200 {} \; 2>/dev/null
+        fi
+        exit 0
+
+    - name: Collect failed recipe logs
+      shell: bash
+      run: |
+        set +e
+        OUT="${GITHUB_WORKSPACE}/artifacts-debug"
+        mkdir -p "$OUT"
+        cd "${{ inputs.build_dir }}"
+        cp build.log "$OUT/" 2>/dev/null
+        echo "FAILED_PN=${FAILED_PN:-}" > "$OUT/failed-recipe-summary.txt"
+        if [[ -n "${FAILED_PN:-}" ]]; then
+          for pattern in "temp/log.do_*" "temp/run.do_*" "build/config.log"; do
+            find tmp/work -type f -path "*/${FAILED_PN}/*/${pattern}" -exec cp --parents {} "$OUT/" \; 2>/dev/null
+          done
+          (source ../poky/oe-init-build-env . >/dev/null 2>&1 && bitbake -e "$FAILED_PN" > "$OUT/bitbake-env-${FAILED_PN}.txt" 2>/dev/null)
+        fi
+        find "$OUT" -type f | head -n 100
+        exit 0
+
+    - name: Upload failed recipe logs
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact_name }}
+        path: artifacts-debug/
+        retention-days: 14
+        if-no-files-found: warn

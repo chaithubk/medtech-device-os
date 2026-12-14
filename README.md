@@ -195,7 +195,7 @@ cat /etc/medtech-release
 
 | What | File |
 |---|---|
-| GitHub Actions workflow | `.github/workflows/device-build-smart.yml` |
+| GitHub Actions workflows | `.github/workflows/ci.yml`, `build-image.yml`, `nightly.yml`, `release.yml` ([CI/CD](docs/maintainers/ci-cd.md)) |
 | CI layer config (canonical) | `yocto/conf/bblayers.conf.sample` |
 | CI build config (canonical) | `yocto/conf/local.conf.sample` |
 | Release bundle packaging | `scripts/package-release-artifacts.sh` |

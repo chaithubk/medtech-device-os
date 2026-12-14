@@ -1,0 +1,214 @@
+name: CI
+
+# Pull requests and pushes to main. Required check: "CI Status", which always
+# reports and fails if any job below failed or was cancelled.
+#   Static checks  every run
+#   Recipe check   PRs that touch only recipe directories (changed PNs to do_package_qa)
+#   Image build    PRs touching conf, classes, image recipes, the E2E harness or the
+#                  image build definition, and the same on main: full image, SBOM,
+#                  bundle, QEMU smoke
+# PRs restore the sstate cache read-only; only main writes it.
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+    paths:
+      - 'yocto/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - '.github/actions/**'
+      - '.github/workflows/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # Superseded PR pushes are cancelled; main builds always finish so the cache is saved.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GIT_TERMINAL_PROMPT: "0"
+
+jobs:
+  detect-changes:
+    name: Detect changes
+    runs-on: ubuntu-22.04
+    outputs:
+      skip_build: ${{ steps.check.outputs.skip_build }}
+      # none | recipes | image. PRs touching only recipe directories get the fast
+      # recipe tier; main, nightly and manual runs always build the full image.
+      build_mode: ${{ steps.check.outputs.build_mode }}
+      build_targets: ${{ steps.check.outputs.build_targets }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine changed files
+        id: check
+        run: |
+          SKIP_BUILD=true  # Default: skip unless yocto/ changes found
+
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            CHANGED=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" 2>/dev/null \
+                      || git diff --name-only "origin/${{ github.base_ref }}"...HEAD 2>/dev/null \
+                      || echo "")
+          elif [[ "${{ github.event_name }}" == "push" ]]; then
+            BEFORE="${{ github.event.before }}"
+            # All-zeros = initial push or force-push; treat as full build
+            if [[ "$BEFORE" == "0000000000000000000000000000000000000000" ]]; then
+              CHANGED=""
+            else
+              CHANGED=$(git diff --name-only "$BEFORE" "${{ github.sha }}" 2>/dev/null || echo "")
+            fi
+          fi
+
+          echo "Changed files:"
+          echo "${CHANGED:-<none detected — assuming full build>}"
+
+          # Trigger the Yocto build for yocto/ changes, the QEMU E2E harness and the
+          # image build definition, which need an image to prove them. Other
+          # scripts/, tests/ and .github/ changes only run static checks.
+          if [[ -z "$CHANGED" ]]; then
+            # No diff context available (workflow_dispatch / initial push) -> full build.
+            SKIP_BUILD=false
+          else
+            YOCTO_AFFECTED=$(echo "$CHANGED" | grep -E '^(yocto/|scripts/e2e-qemu\.sh$|tests/e2e/|\.github/workflows/build-image\.yml$|\.github/actions/(yocto-|package-verify-bundle/))' || true)
+            if [[ -n "$YOCTO_AFFECTED" ]]; then
+              SKIP_BUILD=false
+            fi
+          fi
+
+          echo "skip_build=$SKIP_BUILD" >> "$GITHUB_OUTPUT"
+
+          if [[ "$SKIP_BUILD" == "true" ]]; then
+            BUILD_MODE=none; BUILD_TARGETS=""
+          elif [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            TIER="$(printf '%s\n' "$CHANGED" | bash scripts/ci-yocto-targets.sh)"
+            BUILD_MODE="$(echo "$TIER" | sed -n 's/^mode=//p')"
+            BUILD_TARGETS="$(echo "$TIER" | sed -n 's/^targets=//p')"
+          else
+            BUILD_MODE=image; BUILD_TARGETS=""
+          fi
+          echo "build_mode=${BUILD_MODE}" >> "$GITHUB_OUTPUT"
+          echo "build_targets=${BUILD_TARGETS}" >> "$GITHUB_OUTPUT"
+          echo "Tier: build_mode=${BUILD_MODE} targets=${BUILD_TARGETS:-<image>}"
+          echo "Build-affecting files (yocto/ only):"
+          echo "Result: skip_build=$SKIP_BUILD (Yocto build: $([ "$SKIP_BUILD" == "false" ] && echo "YES" || echo "NO"))"
+
+  static:
+    name: Static checks
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint workflows (actionlint)
+        uses: ./.github/actions/lint-workflows
+
+      - name: Validate pinned layer lock
+        run: bash scripts/clone-with-retry.sh --check
+
+      - name: Shell syntax
+        run: |
+          set -euo pipefail
+          n=0
+          for f in scripts/*.sh; do bash -n "$f"; n=$((n + 1)); done
+          echo "bash -n passed for ${n} scripts"
+
+      - name: Python syntax (E2E harness)
+        run: python3 -m py_compile tests/e2e/*.py
+
+      - name: No dev, SDK or display-stack packages in image recipes
+        run: |
+          set -euo pipefail
+          # Device image policy (CLAUDE.md): no -dev, SDK, Vulkan, Wayland or X11.
+          if grep -nE '^(IMAGE_INSTALL|IMAGE_FEATURES|CORE_IMAGE_EXTRA_INSTALL)[^=]*=.*(-dev\b|-sdk\b|tools-sdk|dev-pkgs|vulkan|wayland|x11)' \
+               yocto/meta-medtech/recipes-image/*/*.bb yocto/meta-medtech/classes/*.bbclass | grep -v ':remove'; then
+            echo "::error::Image recipes pull in dev, SDK, Vulkan, Wayland or X11 packages."
+            exit 1
+          fi
+          echo "Image package policy passed"
+
+  recipe-check:
+    name: Recipe check
+    needs:
+      - detect-changes
+      - static
+    if: needs.detect-changes.outputs.build_mode == 'recipes'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    env:
+      BUILD_TARGETS: ${{ needs.detect-changes.outputs.build_targets }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Yocto setup (host tools, layers, build dir, sstate restore)
+        uses: ./.github/actions/yocto-setup
+        with:
+          # Match main's configuration so task hashes line up with the saved cache.
+          spdx_enabled: 'true'
+          vigiles_enabled: 'false'
+          buildhistory_enabled: 'false'
+
+      - name: Apply public-hardened SSH settings
+        run: |
+          {
+            echo 'MEDTECH_ADMIN_AUTHORIZED_KEY = ""'
+            echo 'MEDTECH_ADMIN_KEY_FILE = "/nonexistent/medtech-admin-key.pub"'
+          } >> yocto/build/conf/local.conf
+
+      - name: Build changed recipes through package QA
+        timeout-minutes: 300
+        run: |
+          cd yocto/build
+          source ../poky/oe-init-build-env . > /dev/null 2>&1
+          set -o pipefail
+          : > build.log
+          echo "=== Targets: ${BUILD_TARGETS} ===" | tee -a build.log
+          read -r -a targets <<< "${BUILD_TARGETS}"
+          bitbake -k "${targets[@]}" -c package_qa 2>&1 | tee -a build.log
+
+      - name: Build timing report
+        if: always()
+        run: |
+          bash scripts/ci-buildstats-report.sh yocto/build 25 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Failure forensics
+        if: failure()
+        uses: ./.github/actions/yocto-failure-forensics
+
+  image:
+    name: Image build
+    needs:
+      - detect-changes
+      - static
+    if: needs.detect-changes.outputs.build_mode == 'image'
+    uses: ./.github/workflows/build-image.yml
+    with:
+      save_cache: ${{ github.event_name == 'push' }}
+    permissions:
+      contents: read
+
+  ci-status:
+    name: CI Status
+    if: always()
+    needs:
+      - detect-changes
+      - static
+      - recipe-check
+      - image
+    runs-on: ubuntu-22.04
+    timeout-minutes: 2
+    steps:
+      - name: Summarize
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$RESULTS" | jq -e 'to_entries | map(.value.result) | any(. == "failure" or . == "cancelled")' >/dev/null; then
+            echo "::error::One or more CI jobs failed or were cancelled."
+            exit 1
+          fi
