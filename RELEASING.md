@@ -17,7 +17,7 @@ Then approve the **Publish release** job when the run reaches it. The release no
 ## What the pipeline enforces
 
 1. **Plan release:** the run is on `main`, the computed tag does not exist yet, and there are commits since the last final release.
-2. **Build and verify:** the same jobs as `main` (`device-build-smart.yml`):
+2. **Build and verify:** the same jobs as `main` (`build-image.yml`):
    - layers pinned by `yocto/layers.lock`;
    - SPDX SBOM on;
    - `MEDTECH_IMAGE_VERSION` stamped into `/etc/medtech-release`;

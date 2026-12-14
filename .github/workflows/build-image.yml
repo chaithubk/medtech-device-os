@@ -1,0 +1,333 @@
+name: Build and verify image
+
+# Reusable: build core-image-medtech, package and verify the release bundle with
+# its SPDX SBOM, then boot the packaged artifact in QEMU and run the E2E smoke.
+# Callers: ci.yml (PRs and main), nightly.yml, release.yml. One definition of
+# the gates, so a release passes exactly what main passes.
+on:
+  workflow_call:
+    inputs:
+      image_version:
+        description: Version stamped into /etc/medtech-release (release builds only)
+        required: false
+        default: ''
+        type: string
+      save_cache:
+        description: Write the sstate cache (trusted main builds only)
+        required: false
+        default: false
+        type: boolean
+      restore_cache:
+        description: Restore the sstate cache (false for the monthly cold build)
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+env:
+  CI_BUILD_IMAGE: core-image-medtech
+  GIT_TERMINAL_PROMPT: "0"
+
+jobs:
+  build:
+    name: Image build
+    runs-on: ubuntu-22.04
+    # GitHub-hosted runners cap a single job at 360 minutes.
+    timeout-minutes: 360
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Yocto setup (host tools, layers, build dir, sstate restore)
+        uses: ./.github/actions/yocto-setup
+        with:
+          # SPDX on for every image build so task hashes match the saved cache.
+          spdx_enabled: 'true'
+          vigiles_enabled: 'false'
+          buildhistory_enabled: 'false'
+          restore_cache: ${{ inputs.restore_cache }}
+
+      - name: Pre-build disk audit
+        run: |
+          echo "=== PRE-BUILD DISK AUDIT ==="
+          du -sh yocto/* 2>/dev/null | sort -rh || true
+          echo ""
+          df -h
+          echo ""
+          echo "Estimated peak TMPDIR usage:"
+          echo "  bitbake parsing: 2-3 GB"
+          echo "  fetch phase: 5-8 GB"
+          echo "  build phase: 20-30 GB"
+          echo "  image phase: 5-10 GB"
+          echo "  TOTAL PEAK: 32.5-51.5 GB (without aggressive minimization)"
+          echo ""
+
+          AVAIL_GB=$(df -BG / | awk 'NR==2 {gsub("G", "", $4); print $4}')
+          echo "Available: ${AVAIL_GB} GB"
+          if (( AVAIL_GB < 5 )); then
+            echo "CRITICAL: Less than 5 GB available; build will fail."
+            exit 1
+          fi
+
+      - name: Apply CI local.conf settings
+        env:
+          IMAGE_VERSION_INPUT: ${{ inputs.image_version }}
+        run: |
+          LOCAL_CONF="yocto/build/conf/local.conf"
+          # Public-hardened: never bake an admin SSH key into a CI or release image.
+          {
+            echo 'MEDTECH_ADMIN_AUTHORIZED_KEY = ""'
+            echo 'MEDTECH_ADMIN_KEY_FILE = "/nonexistent/medtech-admin-key.pub"'
+          } >> "${LOCAL_CONF}"
+
+          if [[ -n "${IMAGE_VERSION_INPUT:-}" ]]; then
+            if [[ ! "${IMAGE_VERSION_INPUT}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
+              echo "Invalid image_version: ${IMAGE_VERSION_INPUT}"
+              exit 2
+            fi
+            echo "MEDTECH_IMAGE_VERSION = \"${IMAGE_VERSION_INPUT}\"" >> "${LOCAL_CONF}"
+            echo "Image version stamped: ${IMAGE_VERSION_INPUT}"
+          fi
+
+      - name: Yocto preflight (fast-fail metadata and URI checks)
+        run: |
+          cd yocto/build
+          source ../poky/oe-init-build-env . > /dev/null 2>&1
+
+          set -o pipefail
+          : > build.log
+
+          echo "=== PREFLIGHT: metadata parse and provider resolution ===" | tee -a build.log
+          # Parse metadata once and fail fast on layer/config breakage.
+          bitbake -p 2>&1 | tee -a build.log
+
+          echo "=== PREFLIGHT: custom recipe URI validation ===" | tee -a build.log
+          bitbake -k \
+            python3-paho-mqtt \
+            medtech-system \
+            medtech-vitals-publisher \
+            medtech-clinician-ui \
+            -c checkuri 2>&1 | tee -a build.log
+          echo "=== PREFLIGHT: fetch contract-dependent sources ===" | tee -a build.log
+          bitbake -k \
+            medtech-system \
+            medtech-vitals-publisher \
+            medtech-edge-analytics \
+            medtech-clinician-ui \
+            -c fetch 2>&1 | tee -a build.log
+
+      - name: Build CI image
+        # Leave ~70 minutes of the 360-minute job for packaging and the sstate save,
+        # so a build that runs long still hands its progress to the next run.
+        timeout-minutes: 290
+        run: |
+          cd yocto/build
+          source ../poky/oe-init-build-env . > /dev/null 2>&1
+
+          set -o pipefail
+          echo "=== BITBAKE BUILD: ${CI_BUILD_IMAGE} (rm_work expected in local.conf) ===" | tee -a build.log
+          bitbake -k "${CI_BUILD_IMAGE}" 2>&1 | tee -a build.log
+
+      - name: Failure forensics
+        if: failure()
+        uses: ./.github/actions/yocto-failure-forensics
+
+      - name: Clean up build artifacts to free space
+        if: always()
+        run: |
+          echo "=== POST-BUILD CLEANUP ==="
+
+          cd yocto/build
+          echo "Before cleanup:"
+          du -sh tmp/ 2>/dev/null || true
+          rm -rf tmp/work 2>/dev/null || true
+          rm -rf tmp/work-shared 2>/dev/null || true
+          rm -rf tmp/sysroots-components 2>/dev/null || true
+          rm -rf tmp/cache 2>/dev/null || true
+          echo "After cleanup:"
+          du -sh tmp/ 2>/dev/null || true
+
+          # Downloads are re-fetched from PREMIRRORS; sstate is kept until the save step.
+          rm -rf ../downloads 2>/dev/null || true
+
+          echo ""
+          echo "=== POST-BUILD DISK STATUS ==="
+          df -h / | tail -1
+
+      - name: Build timing report
+        if: always()
+        run: |
+          bash scripts/ci-buildstats-report.sh yocto/build 25 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Save sstate cache
+        # Only trusted main builds (ci.yml push, nightly.yml) write the cache.
+        # Pull requests and releases restore it read-only.
+        if: always() && inputs.save_cache && github.ref == 'refs/heads/main'
+        uses: ./.github/actions/yocto-sstate-save
+
+      - name: Drop sstate cache from runner disk
+        if: always()
+        run: |
+          rm -rf yocto/sstate-cache 2>/dev/null || true
+          df -h / | tail -1
+
+      - name: Verify image was built
+        run: |
+          IMAGE="yocto/build/tmp/deploy/images/qemuarm64/${CI_BUILD_IMAGE}-qemuarm64.rootfs.ext4"
+          if [ -f "$IMAGE" ]; then
+            SIZE=$(du -sh "$IMAGE" | cut -f1)
+            echo "Image built successfully: $SIZE"
+            file "$IMAGE"
+          else
+            echo "Image not found"
+            exit 1
+          fi
+
+      - name: Enforce no debug/dev packages in final image
+        run: |
+          MANIFEST="yocto/build/tmp/deploy/images/qemuarm64/${CI_BUILD_IMAGE}-qemuarm64.rootfs.manifest"
+          if [ ! -f "$MANIFEST" ]; then
+            echo "Manifest not found: $MANIFEST"
+            exit 1
+          fi
+
+          if grep -E '(-dbg|-dev|-staticdev)\b' "$MANIFEST"; then
+            echo "Found forbidden debug/development packages in image manifest"
+            exit 1
+          fi
+
+          if grep -E '\b(gdb|strace|ltrace|perf|valgrind|quilt)\b' "$MANIFEST"; then
+            echo "Found forbidden debug tooling packages in image manifest"
+            exit 1
+          fi
+
+          echo "Manifest policy check passed"
+
+      - name: Sanity check Python runtime coverage
+        run: |
+          bash scripts/verify-image.sh python-sanity
+
+      - name: Process SPDX SBOM
+        run: |
+          echo "=== Collecting SPDX SBOM ==="
+          bash scripts/process-sbom.sh
+
+      - name: Collect SPDX artifacts
+        run: |
+          mkdir -p artifacts/spdx
+          if [[ -d sbom ]]; then
+            find sbom -maxdepth 1 -type f -exec cp {} artifacts/spdx/ \;
+          fi
+
+      - name: Require SPDX SBOM
+        run: |
+          COUNT=0
+          [[ -d artifacts/spdx ]] && COUNT=$(find artifacts/spdx -maxdepth 1 -type f | wc -l)
+          {
+            echo "spdx_files_collected=${COUNT}"
+            echo "timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > artifacts/spdx-status.txt
+          cat artifacts/spdx-status.txt
+          if [[ "${COUNT}" -eq 0 ]]; then
+            echo "::error::create-spdx produced no SBOM files. An image without an SBOM is a failed build."
+            exit 1
+          fi
+
+      - name: Package and verify release bundle
+        uses: ./.github/actions/package-verify-bundle
+        with:
+          image_name: ${{ env.CI_BUILD_IMAGE }}
+          machine: qemuarm64
+          commit: ${{ github.sha }}
+          ssh_mode: public-hardened
+
+      - name: Finalize upload directory
+        run: |
+          set -euo pipefail
+          REQUIRED=(
+            "artifacts/${CI_BUILD_IMAGE}-qemuarm64-bundle.tar.gz"
+            "artifacts/${CI_BUILD_IMAGE}-qemuarm64-manifest.json"
+            "artifacts/SHA256SUMS"
+          )
+
+          for f in "${REQUIRED[@]}"; do
+            if [[ ! -f "$f" ]]; then
+              echo "Missing required release artifact: $f"
+              exit 1
+            fi
+          done
+
+          echo "=== ARTIFACTS READY ==="
+          ls -lh artifacts/
+          du -sh artifacts/
+          rm -rf yocto
+
+      - name: Upload artifacts
+        uses: ./.github/actions/upload-artifact-helper
+        if: success()
+        with:
+          name: qemu-image-medtech
+          path: artifacts/
+          retention_days: '30'
+          if_no_files_found: error
+
+      - name: Final disk report
+        if: always()
+        run: |
+          echo "=== FINAL DISK STATUS ==="
+          df -h / | tail -1
+
+  qemu-e2e:
+    name: QEMU smoke
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install QEMU
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-arm
+          qemu-system-aarch64 --version | head -1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install -r tests/e2e/requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Download image artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: qemu-image-medtech
+          path: artifacts
+
+      - name: Boot image and run smoke checks
+        env:
+          E2E_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          bash scripts/e2e-qemu.sh \
+            --bundle "artifacts/${CI_BUILD_IMAGE}-qemuarm64-bundle.tar.gz" \
+            --sums artifacts/SHA256SUMS \
+            --log-dir e2e-logs
+
+      # evidence.png / evidence.html: image identity, component versions, every
+      # check and its result, and the dashboard as rendered. Kept as long as the image.
+      - name: Upload E2E evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qemu-e2e-evidence-${{ github.sha }}
+          path: e2e-logs/
+          retention-days: 30
+          if-no-files-found: warn

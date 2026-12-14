@@ -6,7 +6,8 @@
 #   mode=recipes  only recipe directories under yocto/meta-medtech/recipes-*/<dir>/ changed;
 #                 targets=<space-separated PNs> are checked up to do_package_qa
 #   mode=image    anything else under yocto/ (conf, classes, layer.conf, image recipes, ...),
-#                 or the QEMU E2E harness (scripts/e2e-qemu.sh, tests/e2e/)
+#                 or the QEMU E2E harness (scripts/e2e-qemu.sh, tests/e2e/), or the image
+#                 build definition (build-image.yml, yocto-* and package-verify-bundle actions)
 #                 needs the full image build
 set -euo pipefail
 
@@ -24,8 +25,11 @@ pn_from_file() {
 
 while IFS= read -r path; do
   [[ -z "$path" ]] && continue
-  # The QEMU E2E harness can only be proven against a full image.
-  if [[ "$path" == scripts/e2e-qemu.sh || "$path" == tests/e2e/* ]]; then
+  # The QEMU E2E harness and the image build definition can only be proven
+  # against a full image.
+  if [[ "$path" == scripts/e2e-qemu.sh || "$path" == tests/e2e/* \
+     || "$path" == .github/workflows/build-image.yml \
+     || "$path" == .github/actions/yocto-* || "$path" == .github/actions/package-verify-bundle/* ]]; then
     mode="image"
     continue
   fi

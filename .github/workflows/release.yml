@@ -4,7 +4,7 @@ name: Release
 #   prerelease: true  -> next vX.Y.Z-rc.N (release candidate)
 #   prerelease: false -> vX.Y.Z (final; rebuilt and re-verified, not promoted)
 # The commit goes through the same build, SBOM, packaging and QEMU E2E gates as
-# main (device-build-smart.yml). Publishing waits for approval on the `release`
+# main (build-image.yml). Publishing waits for approval on the `release`
 # environment; the workflow creates the tag only when it publishes.
 on:
   workflow_dispatch:
@@ -158,7 +158,7 @@ jobs:
   build:
     name: Build and verify
     needs: plan
-    uses: ./.github/workflows/device-build-smart.yml
+    uses: ./.github/workflows/build-image.yml
     with:
       image_version: ${{ needs.plan.outputs.version }}
     permissions:

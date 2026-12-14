@@ -66,7 +66,7 @@ Automatically deletes build artifacts after each recipe completes. **Use only as
 
 ---
 
-### 3. **CI/CD Workflow** (`device-build-smart.yml`)
+### 3. **CI/CD Workflow** (`build-image.yml`)
 
 #### **Pre-build disk cleanup**
 ```bash
@@ -79,10 +79,10 @@ sudo docker image prune -af        # ~1-2 GB
 
 **Result:** ~12-15 GB freed before build starts
 
-#### **Smart caching**
-- `sstate-cache` and `downloads` are cached between runs
-- Cache key based on recipe content SHA → invalidates when recipes change
-- Incremental builds reuse ~80-90% of previous build artifacts
+#### **sstate caching**
+- Only `sstate-cache` and the hash-equivalence DB are cached; `downloads` come from the Yocto mirrors
+- Key: `yocto-sstate-<scope>-<layers.lock hash>-<run>`, falling back to the newest entry; only `main` writes it
+- Warm builds reuse ~98% of tasks (e.g. 1706 of 1725 on PR 61); see [CI/CD](../maintainers/ci-cd.md)
 
 ---
 

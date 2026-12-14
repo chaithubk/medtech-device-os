@@ -92,7 +92,7 @@ done
 
 ```bash
 # CI workflow YAML
-python3 -c "import yaml; yaml.safe_load(open('.github/workflows/device-build-smart.yml'))" && echo OK
+python3 -c "import yaml; [yaml.safe_load(open(f)) for f in __import__('glob').glob('.github/workflows/*.yml')]" && echo OK
 ```
 - [ ] Prints "OK"
 
