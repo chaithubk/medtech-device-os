@@ -106,13 +106,14 @@ jobs:
           echo "Changed files:"
           echo "${CHANGED:-<none detected — assuming full build>}"
 
-          # Only trigger full Yocto build for yocto/ changes.
-          # Changes to scripts/, tests/, .github/actions/, .github/workflows/ only trigger sanity checks.
+          # Trigger the Yocto build for yocto/ changes and for the QEMU E2E harness,
+          # which needs an image to run against. Other scripts/, tests/ and
+          # .github/ changes only trigger sanity checks.
           if [[ -z "$CHANGED" ]]; then
             # No diff context available (workflow_dispatch / initial push) -> full build.
             SKIP_BUILD=false
           else
-            YOCTO_AFFECTED=$(echo "$CHANGED" | grep -E '^yocto/' || true)
+            YOCTO_AFFECTED=$(echo "$CHANGED" | grep -E '^(yocto/|scripts/e2e-qemu\.sh$|tests/e2e/)' || true)
             if [[ -n "$YOCTO_AFFECTED" ]]; then
               SKIP_BUILD=false
             fi
@@ -761,3 +762,52 @@ jobs:
           echo "=== FINAL DISK STATUS ==="
           df -h / | tail -1
 
+
+  # ── 4. Boot the packaged image and check services end to end ───────────────
+  # Consumes the uploaded artifact, not the build tree, so it tests exactly
+  # what ships. Runs on a fresh runner; no cache is read or written.
+  qemu-e2e:
+    name: QEMU E2E Smoke
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install QEMU
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-arm
+          qemu-system-aarch64 --version | head -1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install test dependencies
+        run: python -m pip install -r tests/e2e/requirements.txt
+
+      - name: Download image artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: qemu-image-medtech
+          path: artifacts
+
+      - name: Boot image and run smoke checks
+        run: |
+          bash scripts/e2e-qemu.sh \
+            --bundle "artifacts/${CI_BUILD_IMAGE}-qemuarm64-bundle.tar.gz" \
+            --sums artifacts/SHA256SUMS \
+            --log-dir e2e-logs
+
+      - name: Upload E2E logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qemu-e2e-logs
+          path: e2e-logs/
+          retention-days: 14
+          if-no-files-found: warn

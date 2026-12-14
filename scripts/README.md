@@ -212,6 +212,23 @@ bash scripts/build-robust.sh
 
 ---
 
+### `e2e-qemu.sh`
+
+**Boot a packaged image headless and run the end-to-end smoke checks.** CI runs it in the `QEMU E2E Smoke` job against the uploaded `qemu-image-medtech` artifact.
+
+- Verifies the bundle against `SHA256SUMS`, boots it under TCG with the serial console in `<log-dir>/console.log`, and waits for `multi-user.target`
+- Runs `tests/e2e/qemu_smoke.py` over forwarded ports (MQTT `127.0.0.1:11883`, web UI `127.0.0.1:18080`):
+  vitals validate against the schema pinned by `medtech-system.bb`, edge-analytics status is `ok`, predictions trace back to a vitals timestamp, `/healthz` is ok and `/api/state` is `Connected` with fresh vitals
+- Fails if any systemd unit reports `[FAILED]` during boot
+- Writes `report.json`, `console.log` and `qemu-cmd.txt` to the log directory
+
+```bash
+python3 -m pip install -r tests/e2e/requirements.txt
+bash scripts/e2e-qemu.sh --bundle artifacts/core-image-medtech-qemuarm64-bundle.tar.gz --log-dir e2e-logs
+```
+
+---
+
 ### `run-qemu.sh`
 
 **Boot the locally-built image in QEMU** (after `bitbake core-image-medtech`).
@@ -225,6 +242,7 @@ bash scripts/build-robust.sh
 bash scripts/run-qemu.sh           # nographic (terminal console)
 bash scripts/run-qemu.sh --graphics  # with GTK display
 bash scripts/run-qemu.sh --ssh-port 2244
+QEMU_MEMORY_MB=1024 bash scripts/run-qemu.sh   # guest RAM (default 256)
 ```
 
 **Inside QEMU:**

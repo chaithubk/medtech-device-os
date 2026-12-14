@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# Boot a packaged core-image-medtech bundle in QEMU (aarch64, TCG) and run the
+# end-to-end smoke checks in tests/e2e/qemu_smoke.py against it.
+#
+# Usage:
+#   scripts/e2e-qemu.sh --bundle artifacts/core-image-medtech-qemuarm64-bundle.tar.gz [options]
+#
+# Options:
+#   --bundle PATH         Release bundle (tar.gz with payload/). Required.
+#   --sums PATH           SHA256SUMS to verify the bundle against (default: next to bundle, if present).
+#   --vitals-schema PATH  Vitals schema; default fetches the one pinned by medtech-system.bb SRCREV.
+#   --log-dir DIR         Console log, report and service journal output (default: e2e-logs).
+#   --memory-mb N         Guest RAM (default: 1024).
+#   --boot-timeout S      Seconds to reach multi-user.target (default: 900).
+#   --check-timeout S     Seconds for the smoke checks after boot (default: 300).
+#
+# Requires: qemu-system-aarch64, python3 with tests/e2e/requirements.txt, curl.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BUNDLE=""
+SUMS=""
+SCHEMA=""
+LOG_DIR="e2e-logs"
+MEMORY_MB=1024
+BOOT_TIMEOUT=900
+CHECK_TIMEOUT=300
+HTTP_PORT="${E2E_HTTP_PORT:-18080}"
+MQTT_PORT="${E2E_MQTT_PORT:-11883}"
+
+log() { echo "[e2e-qemu] $*"; }
+die() { echo "[e2e-qemu] ERROR: $*" >&2; exit 1; }
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --bundle) BUNDLE="$2"; shift 2 ;;
+    --sums) SUMS="$2"; shift 2 ;;
+    --vitals-schema) SCHEMA="$2"; shift 2 ;;
+    --log-dir) LOG_DIR="$2"; shift 2 ;;
+    --memory-mb) MEMORY_MB="$2"; shift 2 ;;
+    --boot-timeout) BOOT_TIMEOUT="$2"; shift 2 ;;
+    --check-timeout) CHECK_TIMEOUT="$2"; shift 2 ;;
+    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+    *) die "unknown argument: $1" ;;
+  esac
+done
+
+[[ -f "$BUNDLE" ]] || die "bundle not found: ${BUNDLE:-<unset>}"
+command -v qemu-system-aarch64 >/dev/null || die "qemu-system-aarch64 not installed"
+
+mkdir -p "$LOG_DIR"
+LOG_DIR="$(cd "$LOG_DIR" && pwd)"
+CONSOLE_LOG="$LOG_DIR/console.log"
+WORK="$(mktemp -d)"
+QEMU_PID=""
+
+cleanup() {
+  if [[ -n "$QEMU_PID" ]] && kill -0 "$QEMU_PID" 2>/dev/null; then
+    kill "$QEMU_PID" 2>/dev/null || true
+    wait "$QEMU_PID" 2>/dev/null || true
+  fi
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+# 1. Test exactly what ships: verify checksums before extracting.
+[[ -n "$SUMS" ]] || SUMS="$(dirname "$BUNDLE")/SHA256SUMS"
+if [[ -f "$SUMS" ]]; then
+  log "Verifying $(basename "$BUNDLE") against $SUMS"
+  (cd "$(dirname "$BUNDLE")" && grep " $(basename "$BUNDLE")\$" "$SUMS" | sha256sum -c -) \
+    || die "bundle checksum mismatch"
+else
+  log "No SHA256SUMS next to the bundle; skipping checksum verification"
+fi
+
+tar -xzf "$BUNDLE" -C "$WORK"
+KERNEL="$(find "$WORK" -type f -name 'Image*' | sort | head -n 1)"
+ROOTFS="$(find "$WORK" -type f -name '*.ext4' | sort | head -n 1)"
+DTB="$(find "$WORK" -type f -name '*qemuarm64*.dtb' | sort | head -n 1)"
+[[ -n "$KERNEL" && -n "$ROOTFS" ]] || { find "$WORK" -type f | sort >&2; die "kernel or rootfs missing from bundle"; }
+log "Kernel: ${KERNEL#"$WORK"/}"
+log "Rootfs: ${ROOTFS#"$WORK"/}"
+
+# 2. Vitals schema pinned by the image, not whatever the contract repo's main holds.
+if [[ -z "$SCHEMA" ]]; then
+  SYSTEM_BB="$REPO_ROOT/yocto/meta-medtech/recipes-core/medtech-system/medtech-system.bb"
+  CONTRACT_REV="$(sed -n 's/^SRCREV = "\([0-9a-f]\{40\}\)"/\1/p' "$SYSTEM_BB")"
+  [[ -n "$CONTRACT_REV" ]] || die "could not read contract SRCREV from $SYSTEM_BB"
+  SCHEMA="$WORK/vitals.schema.json"
+  URL="https://raw.githubusercontent.com/chaithubk/medtech-telemetry-contract/${CONTRACT_REV}/schemas/vitals/vitals.schema.json"
+  log "Fetching vitals schema at contract ${CONTRACT_REV:0:8}"
+  curl -fsSL --retry 4 --retry-delay 5 -o "$SCHEMA" "$URL" || die "failed to fetch $URL"
+fi
+cp "$SCHEMA" "$LOG_DIR/vitals.schema.json"
+
+# 3. Boot headless; serial console goes to a file the checks can read.
+QEMU_CMD=(
+  qemu-system-aarch64
+  -machine virt
+  -cpu cortex-a57
+  -smp 4
+  -m "$MEMORY_MB"
+  -kernel "$KERNEL"
+  -drive "id=disk0,file=$ROOTFS,if=none,format=raw"
+  -device "virtio-blk-pci,drive=disk0,romfile="
+  -device "virtio-net-pci,netdev=net0,romfile="
+  -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${HTTP_PORT}-:8080,hostfwd=tcp:127.0.0.1:${MQTT_PORT}-:1883"
+  -object "rng-random,filename=/dev/urandom,id=rng0"
+  -device "virtio-rng-pci,rng=rng0"
+  -display none
+  -monitor none
+  -serial "file:$CONSOLE_LOG"
+  -append "root=/dev/vda rw console=ttyAMA0,115200 systemd.show_status=1"
+)
+[[ -n "$DTB" ]] && QEMU_CMD+=( -dtb "$DTB" )
+printf '%q ' "${QEMU_CMD[@]}" > "$LOG_DIR/qemu-cmd.txt"
+
+: > "$CONSOLE_LOG"
+log "Booting QEMU (${MEMORY_MB} MB, TCG)"
+BOOT_START=$SECONDS
+"${QEMU_CMD[@]}" &
+QEMU_PID=$!
+
+until grep -q "Reached target.*Multi-User System" "$CONSOLE_LOG" 2>/dev/null; do
+  kill -0 "$QEMU_PID" 2>/dev/null || { tail -n 50 "$CONSOLE_LOG"; die "QEMU exited during boot"; }
+  if (( SECONDS - BOOT_START > BOOT_TIMEOUT )); then
+    tail -n 50 "$CONSOLE_LOG"
+    die "multi-user.target not reached within ${BOOT_TIMEOUT}s"
+  fi
+  sleep 5
+done
+BOOT_S=$(( SECONDS - BOOT_START ))
+log "multi-user.target reached in ${BOOT_S}s"
+
+# 4. Service-level checks over MQTT and HTTP.
+set +e
+python3 "$REPO_ROOT/tests/e2e/qemu_smoke.py" \
+  --mqtt-port "$MQTT_PORT" \
+  --http-port "$HTTP_PORT" \
+  --vitals-schema "$SCHEMA" \
+  --timeout "$CHECK_TIMEOUT" \
+  --report "$LOG_DIR/report.json"
+SMOKE_RC=$?
+set -e
+
+# 5. Any unit that failed during boot fails the run, even if the checks passed.
+FAILED_UNITS="$(grep -E '\[FAILED\]' "$CONSOLE_LOG" || true)"
+if [[ -n "$FAILED_UNITS" ]]; then
+  echo "$FAILED_UNITS" > "$LOG_DIR/failed-units.txt"
+  log "Units failed during boot:"
+  echo "$FAILED_UNITS"
+fi
+
+FAILED_COUNT=0
+[[ -n "$FAILED_UNITS" ]] && FAILED_COUNT="$(wc -l <<<"$FAILED_UNITS")"
+SMOKE_RESULT=pass
+[[ $SMOKE_RC -eq 0 ]] || SMOKE_RESULT=fail
+
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+  {
+    echo "### QEMU E2E smoke"
+    echo ""
+    echo "| Check | Result |"
+    echo "|---|---|"
+    echo "| Boot to multi-user.target | ${BOOT_S}s |"
+    echo "| Failed units at boot | ${FAILED_COUNT} |"
+    echo "| MQTT + web UI checks | ${SMOKE_RESULT} |"
+  } >> "$GITHUB_STEP_SUMMARY"
+fi
+
+[[ $SMOKE_RC -eq 0 ]] || die "smoke checks failed (see $LOG_DIR/report.json)"
+[[ -z "$FAILED_UNITS" ]] || die "systemd units failed during boot"
+log "PASS"
