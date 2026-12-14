@@ -250,14 +250,10 @@ jobs:
   #   - Release bundle packaging and verification (manifest must be valid JSON)
   #   - SPDX SBOM collection on push builds (spdx_files_collected > 0)
   #
-  # Non-fatal downstream tasks (continue even on failure, never block merge/release):
-  #   - Artifact upload (continue-on-error: true)
-  #   - Tagging (continue-on-error: true)
-  #   - Vigiles reports (continue-on-error: true)
+  #   - Artifact upload (no artifacts means no evidence; the job fails)
   #
-  # This ensures artifacts are NEVER lost, and packaging/tagging/scanning issues
-  # don't prevent image release or block PR merges. Artifacts are always available
-  # for diagnostics even if downstream tasks fail.
+  # This workflow never tags or releases. Releases are cut from annotated tags
+  # by the release workflow.
   build:
     name: Build Yocto Image
     needs:
@@ -268,12 +264,10 @@ jobs:
     # GitHub-hosted runners cap a single job at 360 minutes.
     timeout-minutes: 360
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0   # required for semver tag lookup
 
       - name: Yocto setup (host tools, layers, build dir, sstate restore)
         uses: ./.github/actions/yocto-setup
@@ -733,7 +727,6 @@ jobs:
           rm -rf yocto
 
       - name: Upload private Vigiles bundle
-        continue-on-error: true
         uses: ./.github/actions/upload-artifact-helper
         if: success()
         with:
@@ -743,7 +736,6 @@ jobs:
           if_no_files_found: warn
 
       - name: Upload artifacts
-        continue-on-error: true
         uses: ./.github/actions/upload-artifact-helper
         if: success()
         with:
@@ -751,35 +743,6 @@ jobs:
           path: artifacts/
           retention_days: '30'
           if_no_files_found: error
-      # === CI Tagging (no GitHub Release creation in this workflow) ===
-      # Policy:
-      # - PR builds create dev-pr-* tags
-      # - push to main creates dev-main-* tags
-      # - workflow_dispatch creates dev-manual-* tags
-      # Stable/public releases are created intentionally via promotion workflow.
-
-      - name: Compute CI tag
-        id: ci_tag
-        continue-on-error: true
-        uses: ./.github/actions/compute-ci-tag
-        if: success()
-        with:
-          push_prefix: dev-core-image-medtech-main
-          non_push_prefix: ${{ github.event_name == 'pull_request' && format('dev-core-image-medtech-pr-{0}', github.event.pull_request.number) || 'dev-core-image-medtech-manual' }}
-      - name: Create and push CI tag
-        continue-on-error: true
-        if: success() && github.event_name != 'pull_request'
-        uses: ./.github/actions/create-git-tag
-        with:
-          tag_name: ${{ steps.ci_tag.outputs.tag }}
-          target_sha: ${{ github.sha }}
-          push_token: ${{ secrets.CI_TAG_PUSH_TOKEN }}
-
-      - name: Note skipped tag push for fork PRs
-        if: success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-        run: |
-          echo "Fork pull_request detected. GITHUB_TOKEN does not have permission to push tags to base repository."
-          echo "Computed tag (not pushed): ${{ steps.ci_tag.outputs.tag }}"
 
       - name: Cleanup temporary key files
         if: always()
