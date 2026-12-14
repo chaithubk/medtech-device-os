@@ -36,7 +36,7 @@ Superseded PR runs are cancelled. Builds on `main` always finish so the cache is
 ## build-image.yml gates
 
 1. **Setup.** Free disk, install host tools, check out the layers pinned in `yocto/layers.lock`, and restore the sstate cache (unless the build is cold).
-2. **Preflight.** `bitbake -p`, `checkuri` and fetch for the MedTech recipes.
+2. **Preflight.** `bitbake -c fetch` for the MedTech recipes: fails in minutes on broken metadata, a bad `SRCREV` or an unreachable source.
 3. **Build.** `bitbake -k core-image-medtech` with SPDX always on, so task hashes match the cache. On failure, `.github/actions/yocto-failure-forensics` prints the failed task logs and uploads them.
 4. **Image policy.** The image exists, the manifest contains no `-dbg`/`-dev`/`-staticdev` or debug tools, and the Python runtime passes its sanity check.
 5. **SBOM.** The SPDX archive is collected. An image without one fails.
@@ -62,6 +62,7 @@ Superseded PR runs are cancelled. Builds on `main` always finish so the cache is
 | Static checks red | The failing step's log. actionlint output names file and line |
 | Image build red | The `yocto-debug-failed-recipe` artifact (task logs, run scripts, `bitbake -e`) and the job summary's build timing report |
 | QEMU smoke red | The `qemu-e2e-evidence-<sha>` artifact: `evidence.png`, `console.log`, `report.json`, `ui-report.json` |
+| Slow job, disk or cache pressure | The job summary's **Runner footprint** report (`scripts/ci-runner-telemetry.sh`): time per phase, disk per phase, build tree sizes, repo cache usage and free-tier flags |
 | Nightly skipped | Expected when `main` has not changed since a green build less than 5 days old |
 
 ## Files

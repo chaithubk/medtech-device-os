@@ -48,8 +48,12 @@ jobs:
     timeout-minutes: 360
     permissions:
       contents: read
+      actions: read   # cache usage for the runner footprint report
     steps:
       - uses: actions/checkout@v4
+
+      - name: Record job start
+        run: bash scripts/ci-runner-telemetry.sh mark start
 
       - name: Yocto setup (host tools, layers, build dir, sstate restore)
         id: setup
@@ -67,32 +71,11 @@ jobs:
           echo "::error::No sstate cache was restored, so this would be a cold build close to the 6 h job limit. Run Actions -> Nightly (manual) on main, then retry."
           exit 1
 
-      - name: Pre-build disk audit
-        run: |
-          echo "=== PRE-BUILD DISK AUDIT ==="
-          du -sh yocto/* 2>/dev/null | sort -rh || true
-          echo ""
-          df -h
-          echo ""
-          echo "Estimated peak TMPDIR usage:"
-          echo "  bitbake parsing: 2-3 GB"
-          echo "  fetch phase: 5-8 GB"
-          echo "  build phase: 20-30 GB"
-          echo "  image phase: 5-10 GB"
-          echo "  TOTAL PEAK: 32.5-51.5 GB (without aggressive minimization)"
-          echo ""
-
-          AVAIL_GB=$(df -BG / | awk 'NR==2 {gsub("G", "", $4); print $4}')
-          echo "Available: ${AVAIL_GB} GB"
-          if (( AVAIL_GB < 5 )); then
-            echo "CRITICAL: Less than 5 GB available; build will fail."
-            exit 1
-          fi
-
       - name: Apply CI local.conf settings
         env:
           IMAGE_VERSION_INPUT: ${{ inputs.image_version }}
         run: |
+          bash scripts/ci-runner-telemetry.sh mark setup
           LOCAL_CONF="yocto/build/conf/local.conf"
           # Public-hardened: never bake an admin SSH key into a CI or release image.
           {
@@ -112,32 +95,19 @@ jobs:
             echo "Image version stamped: ${IMAGE_VERSION_INPUT}"
           fi
 
-      - name: Yocto preflight (fast-fail metadata and URI checks)
+      - name: Yocto preflight (parse and fetch MedTech sources)
+        # Fails in minutes on broken metadata, a bad SRCREV or an unreachable
+        # source, before the long build. Fetch implies parse and URI checks.
         run: |
           cd yocto/build
           source ../poky/oe-init-build-env . > /dev/null 2>&1
-
           set -o pipefail
-          : > build.log
-
-          echo "=== PREFLIGHT: metadata parse and provider resolution ===" | tee -a build.log
-          # Parse metadata once and fail fast on layer/config breakage.
-          bitbake -p 2>&1 | tee -a build.log
-
-          echo "=== PREFLIGHT: custom recipe URI validation ===" | tee -a build.log
-          bitbake -k \
+          bitbake -c fetch \
             python3-paho-mqtt \
             medtech-system \
             medtech-vitals-publisher \
-            medtech-clinician-ui \
-            -c checkuri 2>&1 | tee -a build.log
-          echo "=== PREFLIGHT: fetch contract-dependent sources ===" | tee -a build.log
-          bitbake -k \
-            medtech-system \
-            medtech-vitals-publisher \
             medtech-edge-analytics \
-            medtech-clinician-ui \
-            -c fetch 2>&1 | tee -a build.log
+            medtech-clinician-ui 2>&1 | tee build.log
 
       - name: Build CI image
         # Leave ~70 minutes of the 360-minute job for packaging and the sstate save,
@@ -146,11 +116,10 @@ jobs:
         env:
           KEEP_GOING_INPUT: ${{ inputs.keep_going }}
         run: |
+          bash scripts/ci-runner-telemetry.sh mark preflight
           cd yocto/build
           source ../poky/oe-init-build-env . > /dev/null 2>&1
-
           set -o pipefail
-          echo "=== BITBAKE BUILD: ${CI_BUILD_IMAGE} (rm_work expected in local.conf) ===" | tee -a build.log
           KEEP_GOING=()
           if [ "${KEEP_GOING_INPUT}" = "true" ]; then KEEP_GOING=(-k); fi
           bitbake "${KEEP_GOING[@]}" "${CI_BUILD_IMAGE}" 2>&1 | tee -a build.log
@@ -159,32 +128,18 @@ jobs:
         if: failure()
         uses: ./.github/actions/yocto-failure-forensics
 
-      - name: Clean up build artifacts to free space
+      - name: Free build tree (keep deploy and sstate)
         if: always()
         run: |
-          echo "=== POST-BUILD CLEANUP ==="
-
-          cd yocto/build
-          echo "Before cleanup:"
-          du -sh tmp/ 2>/dev/null || true
-          rm -rf tmp/work 2>/dev/null || true
-          rm -rf tmp/work-shared 2>/dev/null || true
-          rm -rf tmp/sysroots-components 2>/dev/null || true
-          rm -rf tmp/cache 2>/dev/null || true
-          echo "After cleanup:"
-          du -sh tmp/ 2>/dev/null || true
-
-          # Downloads are re-fetched from PREMIRRORS; sstate is kept until the save step.
-          rm -rf ../downloads 2>/dev/null || true
-
-          echo ""
-          echo "=== POST-BUILD DISK STATUS ==="
-          df -h / | tail -1
+          bash scripts/ci-runner-telemetry.sh mark bitbake
+          bash scripts/ci-runner-telemetry.sh sizes
+          # rm_work already trims per-recipe workdirs; drop what packaging does not need.
+          rm -rf yocto/build/tmp/work yocto/build/tmp/work-shared \
+                 yocto/build/tmp/sysroots-components yocto/build/tmp/cache yocto/downloads
 
       - name: Build timing report
         if: always()
-        run: |
-          bash scripts/ci-buildstats-report.sh yocto/build 25 | tee -a "$GITHUB_STEP_SUMMARY"
+        run: bash scripts/ci-buildstats-report.sh yocto/build 25 | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Save sstate cache
         # Only trusted main builds (ci.yml push, nightly.yml) write the cache.
@@ -195,61 +150,35 @@ jobs:
       - name: Drop sstate cache from runner disk
         if: always()
         run: |
-          rm -rf yocto/sstate-cache 2>/dev/null || true
-          df -h / | tail -1
-
-      - name: Verify image was built
-        run: |
-          IMAGE="yocto/build/tmp/deploy/images/qemuarm64/${CI_BUILD_IMAGE}-qemuarm64.rootfs.ext4"
-          if [ -f "$IMAGE" ]; then
-            SIZE=$(du -sh "$IMAGE" | cut -f1)
-            echo "Image built successfully: $SIZE"
-            file "$IMAGE"
-          else
-            echo "Image not found"
-            exit 1
-          fi
+          rm -rf yocto/sstate-cache
+          bash scripts/ci-runner-telemetry.sh mark cache-save
 
       - name: Enforce no debug/dev packages in final image
         run: |
           MANIFEST="yocto/build/tmp/deploy/images/qemuarm64/${CI_BUILD_IMAGE}-qemuarm64.rootfs.manifest"
           if [ ! -f "$MANIFEST" ]; then
-            echo "Manifest not found: $MANIFEST"
+            echo "::error::Image manifest not found: $MANIFEST"
             exit 1
           fi
-
           if grep -E '(-dbg|-dev|-staticdev)\b' "$MANIFEST"; then
-            echo "Found forbidden debug/development packages in image manifest"
+            echo "::error::Found forbidden debug/development packages in image manifest"
             exit 1
           fi
-
           if grep -E '\b(gdb|strace|ltrace|perf|valgrind|quilt)\b' "$MANIFEST"; then
-            echo "Found forbidden debug tooling packages in image manifest"
+            echo "::error::Found forbidden debug tooling packages in image manifest"
             exit 1
           fi
-
           echo "Manifest policy check passed"
 
       - name: Sanity check Python runtime coverage
-        run: |
-          bash scripts/verify-image.sh python-sanity
+        run: bash scripts/verify-image.sh python-sanity
 
-      - name: Process SPDX SBOM
+      - name: Collect and require SPDX SBOM
         run: |
-          echo "=== Collecting SPDX SBOM ==="
           bash scripts/process-sbom.sh
-
-      - name: Collect SPDX artifacts
-        run: |
           mkdir -p artifacts/spdx
-          if [[ -d sbom ]]; then
-            find sbom -maxdepth 1 -type f -exec cp {} artifacts/spdx/ \;
-          fi
-
-      - name: Require SPDX SBOM
-        run: |
-          COUNT=0
-          [[ -d artifacts/spdx ]] && COUNT=$(find artifacts/spdx -maxdepth 1 -type f | wc -l)
+          [[ -d sbom ]] && find sbom -maxdepth 1 -type f -exec cp {} artifacts/spdx/ \;
+          COUNT=$(find artifacts/spdx -maxdepth 1 -type f | wc -l)
           {
             echo "spdx_files_collected=${COUNT}"
             echo "timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -261,6 +190,7 @@ jobs:
           fi
 
       - name: Package and verify release bundle
+        # Fails if the rootfs is missing; verifies bundle, manifest and SHA256SUMS.
         uses: ./.github/actions/package-verify-bundle
         with:
           image_name: ${{ env.CI_BUILD_IMAGE }}
@@ -268,41 +198,20 @@ jobs:
           commit: ${{ github.sha }}
           ssh_mode: public-hardened
 
-      - name: Finalize upload directory
-        run: |
-          set -euo pipefail
-          REQUIRED=(
-            "artifacts/${CI_BUILD_IMAGE}-qemuarm64-bundle.tar.gz"
-            "artifacts/${CI_BUILD_IMAGE}-qemuarm64-manifest.json"
-            "artifacts/SHA256SUMS"
-          )
-
-          for f in "${REQUIRED[@]}"; do
-            if [[ ! -f "$f" ]]; then
-              echo "Missing required release artifact: $f"
-              exit 1
-            fi
-          done
-
-          echo "=== ARTIFACTS READY ==="
-          ls -lh artifacts/
-          du -sh artifacts/
-          rm -rf yocto
-
       - name: Upload artifacts
-        uses: ./.github/actions/upload-artifact-helper
-        if: success()
+        uses: actions/upload-artifact@v4
         with:
           name: qemu-image-medtech
           path: artifacts/
-          retention_days: '30'
-          if_no_files_found: error
+          retention-days: 30
+          if-no-files-found: error
 
-      - name: Final disk report
+      - name: Runner footprint report
         if: always()
-        run: |
-          echo "=== FINAL DISK STATUS ==="
-          df -h / | tail -1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_HIT_KEY: ${{ steps.setup.outputs.cache_hit_key }}
+        run: bash scripts/ci-runner-telemetry.sh report
 
   qemu-e2e:
     name: QEMU smoke
