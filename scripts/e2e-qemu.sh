@@ -13,8 +13,12 @@
 #   --memory-mb N         Guest RAM (default: 1024).
 #   --boot-timeout S      Seconds for the MedTech services to start (default: 900).
 #   --check-timeout S     Seconds for the smoke checks after boot (default: 300).
+#   --broker MODE         device-only (default): assert the broker refuses off-device clients.
+#                         external: validate vitals and predictions on the bus instead.
+#   --no-browser          Skip the headless Chromium dashboard check (tests/e2e/ui_browser_check.py).
 #
-# Requires: qemu-system-aarch64, python3 with tests/e2e/requirements.txt, curl.
+# Requires: qemu-system-aarch64, python3 with tests/e2e/requirements.txt, curl, and
+# for the browser check: python -m playwright install --with-deps chromium.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,6 +29,8 @@ LOG_DIR="e2e-logs"
 MEMORY_MB=1024
 BOOT_TIMEOUT=900
 CHECK_TIMEOUT=300
+BROWSER_CHECK=1
+BROKER_MODE=device-only
 HTTP_PORT="${E2E_HTTP_PORT:-18080}"
 MQTT_PORT="${E2E_MQTT_PORT:-11883}"
 
@@ -40,7 +46,9 @@ while [[ $# -gt 0 ]]; do
     --memory-mb) MEMORY_MB="$2"; shift 2 ;;
     --boot-timeout) BOOT_TIMEOUT="$2"; shift 2 ;;
     --check-timeout) CHECK_TIMEOUT="$2"; shift 2 ;;
-    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+    --no-browser) BROWSER_CHECK=0; shift ;;
+    --broker) BROKER_MODE="$2"; shift 2 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
 done
@@ -178,12 +186,23 @@ python3 "$REPO_ROOT/tests/e2e/qemu_smoke.py" \
   --mqtt-port "$MQTT_PORT" \
   --http-port "$HTTP_PORT" \
   --vitals-schema "$SCHEMA" \
+  --broker "$BROKER_MODE" \
   --timeout "$CHECK_TIMEOUT" \
   --report "$LOG_DIR/report.json"
 SMOKE_RC=$?
+
+# 5. What a clinician sees: render the dashboard in headless Chromium.
+UI_RESULT=skipped
+if [[ $SMOKE_RC -eq 0 && $BROWSER_CHECK -eq 1 ]]; then
+  UI_RESULT=fail
+  python3 "$REPO_ROOT/tests/e2e/ui_browser_check.py" \
+    --url "http://127.0.0.1:${HTTP_PORT}/" \
+    --screenshot "$LOG_DIR/dashboard.png" \
+    --report "$LOG_DIR/ui-report.json" && UI_RESULT=pass
+fi
 set -e
 
-# 5. Any unit that failed during boot fails the run, even if the checks passed.
+# 6. Any unit that failed during boot fails the run, even if the checks passed.
 FAILED_UNITS="$(grep -E '\[FAILED\]' "$CONSOLE_LOG" || true)"
 if [[ -n "$FAILED_UNITS" ]]; then
   echo "$FAILED_UNITS" > "$LOG_DIR/failed-units.txt"
@@ -204,10 +223,12 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     echo "|---|---|"
     echo "| Power-on to MedTech services started | ${BOOT_S}s |"
     echo "| Failed units at boot | ${FAILED_COUNT} |"
-    echo "| MQTT + web UI checks | ${SMOKE_RESULT} |"
+    echo "| Service checks (broker: ${BROKER_MODE}) | ${SMOKE_RESULT} |"
+    echo "| Dashboard rendered in Chromium | ${UI_RESULT} |"
   } >> "$GITHUB_STEP_SUMMARY"
 fi
 
 [[ $SMOKE_RC -eq 0 ]] || die "smoke checks failed (see $LOG_DIR/report.json)"
+[[ "$UI_RESULT" != fail ]] || die "dashboard check failed (see $LOG_DIR/ui-report.json and dashboard.png)"
 [[ -z "$FAILED_UNITS" ]] || die "systemd units failed during boot"
 log "PASS"

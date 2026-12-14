@@ -217,13 +217,15 @@ bash scripts/build-robust.sh
 **Boot a packaged image headless and run the end-to-end smoke checks.** CI runs it in the `QEMU E2E Smoke` job against the uploaded `qemu-image-medtech` artifact.
 
 - Verifies the bundle against `SHA256SUMS`, boots it under TCG with the serial console in `<log-dir>/console.log`, and waits for the three MedTech units to start (not `multi-user.target`, which the first-boot SSH key wizard holds on an unprovisioned image). Boot progress streams to the CI log
-- Runs `tests/e2e/qemu_smoke.py` over forwarded ports (MQTT `127.0.0.1:11883`, web UI `127.0.0.1:18080`):
-  vitals validate against the schema pinned by `medtech-system.bb`, edge-analytics status is `ok`, predictions trace back to a vitals timestamp, `/healthz` is ok and `/api/state` is `Connected` with fresh vitals
+- Runs `tests/e2e/qemu_smoke.py` over forwarded ports (MQTT `127.0.0.1:11883`, web UI `127.0.0.1:18080`): `/healthz` ok, `/api/state` `Connected` with fresh vitals and an advancing sequence (the UI validates every vitals payload against its vendored contract and fails closed otherwise)
+- `--broker device-only` (default, the shipped config): asserts the broker refuses off-device MQTT clients. `--broker external`: validates vitals against the schema pinned by `medtech-system.bb` and checks predictions trace back to vitals on the bus
+- Renders the dashboard in headless Chromium (`tests/e2e/ui_browser_check.py`): status banner `Connected`, numeric vitals, fresh data age, no JavaScript or HTTP errors; saves `dashboard.png`. Skip with `--no-browser`
 - Fails if any systemd unit reports `[FAILED]` during boot
-- Writes `report.json`, `console.log` and `qemu-cmd.txt` to the log directory
+- Writes `report.json`, `ui-report.json`, `dashboard.png`, `console.log` and `qemu-cmd.txt` to the log directory
 
 ```bash
 python3 -m pip install -r tests/e2e/requirements.txt
+python3 -m playwright install --with-deps chromium
 bash scripts/e2e-qemu.sh --bundle artifacts/core-image-medtech-qemuarm64-bundle.tar.gz --log-dir e2e-logs
 ```
 

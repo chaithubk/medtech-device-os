@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
 """End-to-end smoke checks against a booted core-image-medtech QEMU guest.
 
-Runs on the host. The guest's Mosquitto (1883) and clinician web UI (8080) are
-reached through QEMU user-mode host forwards. Checks:
+Runs on the host against QEMU user-mode host forwards of the guest's Mosquitto
+(1883) and clinician web UI (8080).
 
-  1. medtech/vitals/latest delivers payloads that validate against the vitals
-     schema pinned by the image (medtech-system.bb SRCREV).
-  2. medtech/predictions/status reports "ok" (model loaded, not degraded).
-  3. medtech/predictions/sepsis delivers predictions with the expected fields,
-     and each one traces back to a vitals timestamp seen on the bus.
-  4. The web UI answers /healthz and /api/state reports Connected with fresh
-     vitals.
+Always:
+  - /healthz is ok, /api/state reports Connected with fresh vitals, and its
+    sequence advances (vitals keep flowing publisher -> broker -> UI).
+
+--broker device-only (default; the shipped configuration):
+  - the broker must refuse MQTT connections from outside the device, so no
+    off-device client can publish to single-writer topics.
+
+--broker external (an image that exposes the broker):
+  - medtech/vitals/latest validates against the vitals schema pinned by the
+    image (medtech-system.bb SRCREV);
+  - medtech/predictions/status reports "ok";
+  - medtech/predictions/sepsis has the expected fields, and each prediction
+    traces back to a vitals timestamp seen on the bus.
 
 Writes a JSON report and exits non-zero on any failed check.
 """
@@ -119,6 +126,13 @@ def main() -> int:
     ap.add_argument("--mqtt-port", type=int, required=True)
     ap.add_argument("--http-port", type=int, required=True)
     ap.add_argument("--vitals-schema", required=True, help="Path to the pinned vitals JSON Schema")
+    ap.add_argument(
+        "--broker",
+        choices=("device-only", "external"),
+        default="device-only",
+        help="Whether the image's broker should accept off-device connections",
+    )
+    ap.add_argument("--min-ui-updates", type=int, default=2, help="Required /api/state seq advances")
     ap.add_argument("--timeout", type=int, default=300, help="Seconds allowed for all checks to pass")
     ap.add_argument("--min-vitals", type=int, default=3)
     ap.add_argument("--min-predictions", type=int, default=2)
@@ -142,26 +156,45 @@ def main() -> int:
     client.on_message = collector.on_message
     client.reconnect_delay_set(min_delay=1, max_delay=5)
 
-    # A QEMU host forward accepts TCP before the guest service listens, so retry the MQTT connect itself.
-    while not collector.connected.is_set() and time.monotonic() < deadline:
-        try:
-            wait_for_port(args.host, args.mqtt_port, deadline)
-            client.connect(args.host, args.mqtt_port, keepalive=30)
-            client.loop_start()
-            collector.connected.wait(timeout=10)
-            if not collector.connected.is_set():
-                client.loop_stop()
-                client.disconnect()
+    if args.broker == "external":
+        # A QEMU host forward accepts TCP before the guest service listens, so retry the MQTT connect itself.
+        while not collector.connected.is_set() and time.monotonic() < deadline:
+            try:
+                wait_for_port(args.host, args.mqtt_port, deadline)
+                client.connect(args.host, args.mqtt_port, keepalive=30)
+                client.loop_start()
+                collector.connected.wait(timeout=10)
+                if not collector.connected.is_set():
+                    client.loop_stop()
+                    client.disconnect()
+                    time.sleep(3)
+            except (OSError, TimeoutError):
                 time.sleep(3)
-        except (OSError, TimeoutError):
-            time.sleep(3)
-    if not collector.connected.is_set():
-        failures.append(f"MQTT broker not reachable on {args.host}:{args.mqtt_port}")
+        if not collector.connected.is_set():
+            failures.append(f"MQTT broker not reachable on {args.host}:{args.mqtt_port}")
+        else:
+            print(f"[e2e] MQTT connected after {time.monotonic() - started:.0f}s", flush=True)
     else:
-        print(f"[e2e] MQTT connected after {time.monotonic() - started:.0f}s", flush=True)
+        # The services are already up (the caller waits for them), so a CONNACK here means exposure.
+        probe_end = time.monotonic() + 20
+        while time.monotonic() < probe_end and not collector.connected.is_set():
+            try:
+                client.connect(args.host, args.mqtt_port, keepalive=10)
+                client.loop_start()
+                collector.connected.wait(timeout=5)
+                client.loop_stop()
+            except OSError:
+                time.sleep(2)
+        if collector.connected.is_set():
+            failures.append(f"broker accepted an off-device MQTT connection on {args.host}:{args.mqtt_port}")
+        else:
+            print("[e2e] broker refuses off-device MQTT connections (device-only)", flush=True)
+        client.disconnect()
 
     base = f"http://{args.host}:{args.http_port}"
     done = False
+    first_seq: int | None = None
+    ui_updates = 0
     while not failures and time.monotonic() < deadline:
         try:
             healthz = http_json(f"{base}/healthz")
@@ -171,18 +204,22 @@ def main() -> int:
         with collector.lock:
             seen_ts = {v.get("timestamp") for v in collector.vitals}
             traced = [p for p in collector.predictions if p.get("vitals_timestamp") in seen_ts]
-            done = (
+            if ui_state and first_seq is None and ui_state.get("status") == "Connected":
+                first_seq = ui_state.get("seq")
+            ui_updates = (ui_state or {}).get("seq", 0) - first_seq if first_seq is not None else 0
+            ui_ok = (
+                bool(healthz and healthz.get("ok") is True)
+                and bool(ui_state and ui_state.get("status") == "Connected" and ui_state.get("vitals"))
+                and ui_state.get("age_s") is not None
+                and ui_state["age_s"] <= args.stale_limit_s
+                and ui_updates >= args.min_ui_updates
+            )
+            bus_ok = args.broker == "device-only" or (
                 len(collector.vitals) >= args.min_vitals
                 and len(traced) >= args.min_predictions
                 and (collector.status or {}).get("status") == "ok"
-                and bool(healthz and healthz.get("ok") is True)
-                and bool(
-                    ui_state
-                    and ui_state.get("status") == "Connected"
-                    and ui_state.get("vitals")
-                    and (ui_state.get("age_s") is not None and ui_state["age_s"] <= args.stale_limit_s)
-                )
             )
+            done = ui_ok and bus_ok
             if collector.vitals_errors or collector.prediction_errors:
                 break
         if done:
@@ -197,7 +234,7 @@ def main() -> int:
         failures += [f"prediction: {e}" for e in collector.prediction_errors[:5]]
         seen_ts = {v.get("timestamp") for v in collector.vitals}
         traced = [p for p in collector.predictions if p.get("vitals_timestamp") in seen_ts]
-        if not done and not failures:
+        if not done and not failures and args.broker == "external":
             if len(collector.vitals) < args.min_vitals:
                 failures.append(f"received {len(collector.vitals)} vitals, need {args.min_vitals}")
             if (collector.status or {}).get("status") != "ok":
@@ -207,6 +244,7 @@ def main() -> int:
                     f"received {len(collector.predictions)} predictions ({len(traced)} traceable to vitals), "
                     f"need {args.min_predictions}"
                 )
+        if not done and not failures:
             if not (healthz and healthz.get("ok") is True):
                 failures.append(f"/healthz returned {healthz!r}")
             if not (ui_state and ui_state.get("status") == "Connected" and ui_state.get("vitals")):
@@ -214,9 +252,13 @@ def main() -> int:
                 failures.append(f"/api/state not Connected with vitals: {summary!r}")
             elif ui_state.get("age_s") is None or ui_state["age_s"] > args.stale_limit_s:
                 failures.append(f"/api/state age_s {ui_state.get('age_s')!r} exceeds {args.stale_limit_s}s")
+            elif ui_updates < args.min_ui_updates:
+                failures.append(f"/api/state seq advanced {ui_updates} times, need {args.min_ui_updates}")
 
         report = {
             "result": "pass" if not failures else "fail",
+            "broker_mode": args.broker,
+            "ui_updates": ui_updates,
             "elapsed_s": round(time.monotonic() - started, 1),
             "failures": failures,
             "vitals_received": len(collector.vitals),
@@ -236,10 +278,14 @@ def main() -> int:
         print(f"[e2e] FAIL: {f}", flush=True)
     if failures:
         return 1
+    bus = (
+        f"{report['vitals_received']} vitals, {report['predictions_traceable']} traceable predictions"
+        if args.broker == "external"
+        else "broker device-only"
+    )
     print(
-        f"[e2e] PASS in {report['elapsed_s']}s: {report['vitals_received']} vitals, "
-        f"{report['predictions_traceable']} traceable predictions, UI {ui_state.get('status')!r} "
-        f"age_s={ui_state.get('age_s')}",
+        f"[e2e] PASS in {report['elapsed_s']}s: {bus}; UI {ui_state.get('status')!r} "
+        f"age_s={ui_state.get('age_s')} seq+{ui_updates}",
         flush=True,
     )
     return 0
