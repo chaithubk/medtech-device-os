@@ -216,7 +216,7 @@ bash scripts/build-robust.sh
 
 **Boot a packaged image headless and run the end-to-end smoke checks.** CI runs it in the `QEMU E2E Smoke` job against the uploaded `qemu-image-medtech` artifact.
 
-- Verifies the bundle against `SHA256SUMS`, boots it under TCG with the serial console in `<log-dir>/console.log`, and waits for `multi-user.target`
+- Verifies the bundle against `SHA256SUMS`, boots it under TCG with the serial console in `<log-dir>/console.log`, and waits for the three MedTech units to start (not `multi-user.target`, which the first-boot SSH key wizard holds on an unprovisioned image). Boot progress streams to the CI log
 - Runs `tests/e2e/qemu_smoke.py` over forwarded ports (MQTT `127.0.0.1:11883`, web UI `127.0.0.1:18080`):
   vitals validate against the schema pinned by `medtech-system.bb`, edge-analytics status is `ok`, predictions trace back to a vitals timestamp, `/healthz` is ok and `/api/state` is `Connected` with fresh vitals
 - Fails if any systemd unit reports `[FAILED]` during boot

@@ -11,7 +11,7 @@
 #   --vitals-schema PATH  Vitals schema; default fetches the one pinned by medtech-system.bb SRCREV.
 #   --log-dir DIR         Console log, report and service journal output (default: e2e-logs).
 #   --memory-mb N         Guest RAM (default: 1024).
-#   --boot-timeout S      Seconds to reach multi-user.target (default: 900).
+#   --boot-timeout S      Seconds for the MedTech services to start (default: 900).
 #   --check-timeout S     Seconds for the smoke checks after boot (default: 300).
 #
 # Requires: qemu-system-aarch64, python3 with tests/e2e/requirements.txt, curl.
@@ -53,8 +53,10 @@ LOG_DIR="$(cd "$LOG_DIR" && pwd)"
 CONSOLE_LOG="$LOG_DIR/console.log"
 WORK="$(mktemp -d)"
 QEMU_PID=""
+TAIL_PID=""
 
 cleanup() {
+  [[ -n "$TAIL_PID" ]] && kill "$TAIL_PID" 2>/dev/null || true
   if [[ -n "$QEMU_PID" ]] && kill -0 "$QEMU_PID" 2>/dev/null; then
     kill "$QEMU_PID" 2>/dev/null || true
     wait "$QEMU_PID" 2>/dev/null || true
@@ -118,22 +120,57 @@ QEMU_CMD=(
 [[ -n "$DTB" ]] && QEMU_CMD+=( -dtb "$DTB" )
 printf '%q ' "${QEMU_CMD[@]}" > "$LOG_DIR/qemu-cmd.txt"
 
+# multi-user.target is not the readiness signal: on an unprovisioned image the
+# first-boot SSH key wizard (firstboot-ssh-setup.service, WantedBy=multi-user.target,
+# TimeoutStartSec=0) blocks it until a key is typed on the console. The MedTech
+# services do not depend on it, so wait for them instead.
+REQUIRED_UNITS=(
+  "MedTech Edge Analytics"
+  "MedTech Vitals Publisher"
+  "MedTech Clinician UI"
+)
+
 : > "$CONSOLE_LOG"
-log "Booting QEMU (${MEMORY_MB} MB, TCG)"
+log "Booting QEMU (${MEMORY_MB} MB, TCG); systemd status lines follow"
 BOOT_START=$SECONDS
 "${QEMU_CMD[@]}" &
 QEMU_PID=$!
 
-until grep -q "Reached target.*Multi-User System" "$CONSOLE_LOG" 2>/dev/null; do
-  kill -0 "$QEMU_PID" 2>/dev/null || { tail -n 50 "$CONSOLE_LOG"; die "QEMU exited during boot"; }
+# Stream systemd status lines so the CI log shows boot progress.
+tail -n +1 -F "$CONSOLE_LOG" 2>/dev/null > >(
+  sed -u 's/\x1b\[[0-9;]*m//g' \
+    | grep --line-buffered -E '\[ *(OK|FAILED|DEPEND|TIME) *\]|Kernel panic' \
+    | sed -u 's/^/[console] /'
+) &
+TAIL_PID=$!
+
+units_started() {
+  local u
+  for u in "${REQUIRED_UNITS[@]}"; do
+    sed 's/\x1b\[[0-9;]*m//g' "$CONSOLE_LOG" | grep -q "Started ${u}" || return 1
+  done
+}
+
+until units_started; do
+  if ! kill -0 "$QEMU_PID" 2>/dev/null; then
+    kill "$TAIL_PID" 2>/dev/null || true
+    die "QEMU exited during boot"
+  fi
   if (( SECONDS - BOOT_START > BOOT_TIMEOUT )); then
-    tail -n 50 "$CONSOLE_LOG"
-    die "multi-user.target not reached within ${BOOT_TIMEOUT}s"
+    kill "$TAIL_PID" 2>/dev/null || true
+    for u in "${REQUIRED_UNITS[@]}"; do
+      sed 's/\x1b\[[0-9;]*m//g' "$CONSOLE_LOG" | grep -q "Started ${u}" || log "not started: ${u}"
+    done
+    die "MedTech services not started within ${BOOT_TIMEOUT}s"
   fi
   sleep 5
 done
 BOOT_S=$(( SECONDS - BOOT_START ))
-log "multi-user.target reached in ${BOOT_S}s"
+kill "$TAIL_PID" 2>/dev/null || true
+log "MedTech services started ${BOOT_S}s after power-on"
+if grep -q "Provisioning wizard is WAITING" "$CONSOLE_LOG"; then
+  log "First-boot SSH provisioning is waiting on the console (expected on an unprovisioned image)"
+fi
 
 # 4. Service-level checks over MQTT and HTTP.
 set +e
@@ -165,7 +202,7 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     echo ""
     echo "| Check | Result |"
     echo "|---|---|"
-    echo "| Boot to multi-user.target | ${BOOT_S}s |"
+    echo "| Power-on to MedTech services started | ${BOOT_S}s |"
     echo "| Failed units at boot | ${FAILED_COUNT} |"
     echo "| MQTT + web UI checks | ${SMOKE_RESULT} |"
   } >> "$GITHUB_STEP_SUMMARY"
