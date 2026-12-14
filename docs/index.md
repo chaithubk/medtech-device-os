@@ -18,6 +18,7 @@ Use [readme.md](readme.md) for the quick entry page.
 | Layer organization | [Layer Structure Reference](reference/layer-structure.md) |
 | CI/CD pipeline | [CI/CD Guide](maintainers/ci-cd.md) |
 | Release process | [Release Process](maintainers/release-process.md) |
+| Why the pipeline is built this way | [ADR-006 CI/CD and Release Pipeline](adr/ADR-006-cicd-release-pipeline.md) |
 
 ## Full File Index
 
@@ -60,6 +61,20 @@ Use [readme.md](readme.md) for the quick entry page.
 |---|---|---|
 | [CI/CD Guide](maintainers/ci-cd.md) | CI/CD workflow design and guardrails | Maintainers |
 | [Release Process](maintainers/release-process.md) | Versioning policy (SemVer, os-release fields, Yocto LTS alignment) | Maintainers |
+
+### Architecture Decision Records
+
+| File | Decision |
+|---|---|
+| [ADR-004](adr/ADR-004-qemu-arm64-validation.md) | QEMU arm64 as the Stage 1 validation target |
+| [ADR-005](adr/ADR-005-spdx-sbom.md) | SPDX 2.2 for the SBOM |
+| [ADR-006](adr/ADR-006-cicd-release-pipeline.md) | CI/CD and release pipeline on free GitHub-hosted runners |
+
+### Learnings
+
+| File | Purpose |
+|---|---|
+| [CI/CD pipeline rework (2026-12)](learnings/2026-12-cicd-pipeline-rework.md) | What the pipeline was, what changed, lessons and open items |
 
 ### Yocto Notes
 

@@ -2,17 +2,14 @@
 
 ## Overview
 
-MedTech Device OS supports SPDX SBOM generation using Yocto's native
-`create-spdx` class, but it is disabled by default to keep CI runs faster.
-
-You can enable it when needed (for release/compliance/manual runs) through a
-single toggle.
+MedTech Device OS generates an SPDX 2.2 SBOM with Yocto's native `create-spdx`
+class. CI, nightly and release builds always enable it; an image build without an
+SBOM fails. Local builds default to off to save time.
 
 ## Default behavior
 
-- Default: SPDX generation is OFF.
-- Toggle variable in Yocto config: `MEDTECH_ENABLE_SPDX`.
-- Workflow input for manual runs: `spdx_enabled`.
+- CI (`.github/workflows/build-image.yml`): SPDX always ON.
+- Local builds: OFF unless `MEDTECH_ENABLE_SPDX=1` in `yocto/build/conf/local.conf`.
 
 When OFF, no `do_create_spdx` tasks are added.
 When ON, Yocto runs SPDX generation tasks and CI collects the outputs.
@@ -42,7 +39,7 @@ Workflow: `.github/workflows/build-image.yml`, called by `ci.yml`, `nightly.yml`
 
 ## Output and artifact locations
 
-When enabled:
+With SPDX on:
 
 1. Yocto writes SPDX output to:
   `yocto/build/tmp/deploy/images/qemuarm64/spdx/`
@@ -71,15 +68,18 @@ Generated SPDX output remains compatible with:
 
 ### Current
 
-- The active SBOM path is Yocto SPDX (`create-spdx`) when enabled
-- CI keeps SPDX disabled by default and records status in `artifacts/spdx-status.txt`
+- SPDX 2.2 generation (`create-spdx`) is always on for image builds in CI, nightly
+  and release (`.github/workflows/build-image.yml`)
+- An image build without exactly one SPDX archive fails, and every GitHub Release
+  ships the SBOM with build provenance attestation (`.github/workflows/release.yml`)
 - `scripts/generate-sbom.sh` is maintained as a compatibility wrapper that
   delegates to SPDX processing
+- Vigiles CVE scanning is opt-in for local builds only (`MEDTECH_ENABLE_VIGILES=1`,
+  see `scripts/README.md`)
 
 ### Planned
 
-- Improve release-facing compliance packaging guidance for SPDX and Vigiles
-  outputs
+- CVE report on releases (deferred, see [ADR-006](../adr/ADR-006-cicd-release-pipeline.md#alternatives-rejected))
 
 ### Investigating
 
