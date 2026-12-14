@@ -18,6 +18,14 @@ on:
     # Nightly full image on main: keeps the sstate cache warm for pull requests
     # (Actions cache entries unused for 7 days are evicted).
     - cron: '30 20 * * *'
+  # release.yml builds and verifies the release commit through this workflow,
+  # so a release passes exactly the same build, packaging and E2E gates.
+  workflow_call:
+    inputs:
+      image_version:
+        description: 'Version stamped into /etc/medtech-release (MEDTECH_IMAGE_VERSION).'
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       spdx_enabled:
@@ -59,8 +67,8 @@ concurrency:
 
 env:
   CI_BUILD_IMAGE: core-image-medtech
-  # SBOM is release evidence: always on for main (push and nightly), opt-in for PRs and manual runs.
-  SPDX_ENABLED: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && 'true' || github.event.inputs.spdx_enabled || 'false' }}
+  # SBOM is release evidence: always on for main (push and nightly) and releases, opt-in for PRs and manual runs.
+  SPDX_ENABLED: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || inputs.image_version != '') && 'true' || github.event.inputs.spdx_enabled || 'false' }}
   VIGILES_ENABLED: ${{ github.event.inputs.vigiles_enabled || 'false' }}
   BUILDHISTORY_ENABLED: ${{ github.event.inputs.buildhistory_enabled || 'false' }}
   GIT_TERMINAL_PROMPT: "0"
@@ -376,8 +384,19 @@ jobs:
           echo "Internal keyed mode selected: admin SSH public key file configured."
 
       - name: Apply CI local.conf toggles
+        env:
+          IMAGE_VERSION_INPUT: ${{ inputs.image_version }}
         run: |
           LOCAL_CONF="yocto/build/conf/local.conf"
+
+          if [[ -n "${IMAGE_VERSION_INPUT:-}" ]]; then
+            if [[ ! "${IMAGE_VERSION_INPUT}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
+              echo "Invalid image_version: ${IMAGE_VERSION_INPUT}"
+              exit 2
+            fi
+            echo "MEDTECH_IMAGE_VERSION = \"${IMAGE_VERSION_INPUT}\"" >> "${LOCAL_CONF}"
+            echo "Image version stamped: ${IMAGE_VERSION_INPUT}"
+          fi
 
           # Vigiles: enable only if explicitly requested AND key is available
           if [[ "${VIGILES_ENABLED}" == "true" && -n "${VIGILES_KEY_FILE:-}" ]]; then
@@ -563,7 +582,8 @@ jobs:
       - name: Save sstate cache (main only)
         # Pull requests restore but never write the cache, so PR content cannot
         # seed objects that release builds on main would reuse.
-        if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        # Release builds (image_version set) restore the cache read-only.
+        if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.image_version == ''
         uses: ./.github/actions/yocto-sstate-save
 
       - name: Drop sstate cache from runner disk
