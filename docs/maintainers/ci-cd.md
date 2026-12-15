@@ -26,7 +26,7 @@ release.yml ─► Plan ─► build-image.yml (read-only cache) ─► Publish 
 | Job | Runs when | What it proves |
 |---|---|---|
 | Detect changes | always | Picks the tier from the changed paths (`scripts/ci-yocto-targets.sh`) |
-| Static checks | always | actionlint, `layers.lock` format, `bash -n` on `scripts/`, E2E harness compiles, no dev/SDK/Vulkan/Wayland/X11 packages in image recipes |
+| Static checks | always | actionlint, reusable-workflow permission ceilings, `layers.lock` format, `bash -n` on `scripts/`, E2E harness compiles, no dev/SDK/Vulkan/Wayland/X11 packages in image recipes |
 | Recipe check | PRs touching only `yocto/meta-medtech/recipes-*/<dir>/` | Changed recipes build through `do_package_qa` |
 | Image build | changes to conf, classes, image recipes, the E2E harness, or the image build definition (`build-image.yml`, `yocto-*` and `package-verify-bundle` actions), on PRs and on `main` | Everything in `build-image.yml` |
 | CI Status | always | Fails if any job above failed or was cancelled. This is the one required check |
