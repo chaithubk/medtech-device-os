@@ -288,6 +288,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # A failed earlier attempt can leave a draft for this tag (drafts have no
+          # tag yet). Remove it so a re-run starts clean; published releases are
+          # never touched.
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq ".[] | select(.draft and .tag_name == \"${TAG}\") | .id" \
+            | while read -r stale; do
+                echo "Deleting stale draft ${stale} for ${TAG}"
+                gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${stale}"
+              done
+
           # Draft and attach every asset first; nothing is public and no tag exists
           # until all of it succeeded.
           RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases" \
@@ -303,6 +313,9 @@ jobs:
           TAG_OBJ="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags" \
             -f tag="${TAG}" -f message="MedTech Device OS ${TAG#v} (released by ${GITHUB_ACTOR})" \
             -f object="${GITHUB_SHA}" -f type=commit --jq .sha)"
-          gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${TAG_OBJ}" --jq .ref
+          if ! gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${TAG_OBJ}" --jq .ref; then
+            echo "::error::Could not create refs/tags/${TAG}. If a tag ruleset covers v*, it must not use 'Restrict creations' (GITHUB_TOKEN cannot bypass rulesets). Keep 'Restrict updates' and 'Restrict deletions'. The draft release is kept; re-run this job after fixing the ruleset."
+            exit 1
+          fi
           gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" -F draft=false --jq .html_url \
             | tee -a "$GITHUB_STEP_SUMMARY"

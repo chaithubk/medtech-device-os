@@ -63,4 +63,4 @@ These are set by a maintainer in GitHub settings. Nothing in this repository can
 
 - **Environment `release`:** add required reviewers. Without them, publish runs without approval.
 - **Immutable releases:** turn on (Settings → General → Releases), so a published release's assets and tag cannot change.
-- **Tag ruleset for `v*`:** block update and deletion, so a published tag never moves.
+- **Tag ruleset for `v*`:** block update and deletion, so a published tag never moves. Do not enable "Restrict creations": the release job creates the tag with `GITHUB_TOKEN`, which cannot bypass a ruleset, so publishing would fail.
