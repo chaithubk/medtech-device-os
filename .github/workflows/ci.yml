@@ -108,6 +108,10 @@ jobs:
       - name: Lint workflows (actionlint)
         uses: ./.github/actions/lint-workflows
 
+      - name: Reusable workflow permissions
+        # GitHub only rejects a too-narrow caller when that caller runs; release.yml rarely does.
+        run: python3 scripts/check-reusable-permissions.py
+
       - name: Validate pinned layer lock
         run: bash scripts/clone-with-retry.sh --check
 
