@@ -1,18 +1,19 @@
 DESCRIPTION = "MedTech System Base - installs layout, users and base dependencies"
 SUMMARY = "MedTech system base package"
 LICENSE = "CLOSED"
-PV = "2.1.1"
+PV = "2.2.0"
 
 inherit systemd
 
-# medtech-telemetry-contract v2.1.1 tag (same pin as publisher/edge/UI contract-pin.json)
-SRCREV = "7f71ce41544b56d70ca4c94971730cfce1331e71"
+# medtech-telemetry-contract v2.2.0 tag: vitals schema unchanged since v2.1.1;
+# adds the prediction schemas pinned by edge-analytics and clinician-ui.
+SRCREV = "57ff166a87b8a4b4ca10211a38a2aec0c38c2e15"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-telemetry-contract.git;protocol=https;nobranch=1 \
     file://medtech-system.conf \
     file://medtech-contract-info \
 "
-VITALS_CONTRACT_VERSION = "v2.1.1"
+VITALS_CONTRACT_VERSION = "v2.2.0"
 VITALS_SCHEMA_FILE = "${VITALS_CONTRACT_VERSION}.json"
 
 # Runtime dependencies shared by all medtech services
@@ -29,6 +30,7 @@ do_install() {
     install -d ${D}/opt/medtech/models
     install -d ${D}/etc/medtech
     install -d ${D}${datadir}/medtech/contracts/vitals
+    install -d ${D}${datadir}/medtech/contracts/predictions
     install -d ${D}${bindir}
 
     # Install pinned telemetry contract schema and canonical link
@@ -39,6 +41,12 @@ do_install() {
     ln -sf ${VITALS_SCHEMA_FILE} ${D}${datadir}/medtech/contracts/vitals/vitals.schema.json
     printf "%s\n" "${VITALS_CONTRACT_VERSION}" > ${D}${datadir}/medtech/contracts/VITALS_CONTRACT_VERSION
     chmod 0644 ${D}${datadir}/medtech/contracts/VITALS_CONTRACT_VERSION
+
+    # Prediction contracts (medtech/predictions/sepsis and /status). Default
+    # directory read by edge-analytics and clinician-ui.
+    install -m 0644 ${S}/schemas/predictions/predictions.schema.json \
+        ${S}/schemas/predictions/prediction-status.schema.json \
+        ${D}${datadir}/medtech/contracts/predictions/
 
     # Install tmpfiles.d config to create /var/log/medtech at boot
     # (do NOT pre-create /var/volatile dirs — they must be empty in the image)
