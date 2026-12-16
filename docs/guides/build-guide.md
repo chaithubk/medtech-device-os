@@ -58,7 +58,7 @@ The build requires:
    ```
 
 The `bitbake` command in the container is a wrapper script (`scripts/bitbake`)
-that handles all environment setup automatically. See [QUICK_START_DEVELOPER.md](QUICK_START_DEVELOPER.md)
+that handles all environment setup automatically. See [Quick Start for Developers](../getting-started/quick-start-developer.md)
 for details.
 
 ---
@@ -296,7 +296,7 @@ df -h /
 rm -rf yocto/build/tmp/work/
 rm -rf yocto/build/tmp/work-shared/
 
-# See docs/DISK_OPTIMIZATION.md for full strategy
+# See docs/guides/disk-optimization.md for full strategy
 ```
 
 **Task failure — read the log:**
@@ -305,5 +305,5 @@ rm -rf yocto/build/tmp/work-shared/
 cat yocto/build/tmp/work/*/medtech-vitals-publisher/*/temp/log.do_compile
 ```
 
-See [yocto-ci-failure-detection.md](yocto-ci-failure-detection.md) for the full
+See [yocto-ci-failure-detection.md](../notes/yocto-ci-failure-detection.md) for the full
 CI-first triage runbook.

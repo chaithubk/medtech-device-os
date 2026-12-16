@@ -418,7 +418,7 @@ bash scripts/download-and-run-qemu.sh
 
 ## Getting more help
 
-1. Check the [QUICK_REFERENCE.md](QUICK_REFERENCE.md) for copy-paste commands.
+1. Check the [Quick Reference](../reference/quick-reference.md) for copy-paste commands.
 2. Open an issue at the GitHub repository with:
    - Your OS and WSL version (if applicable)
    - The full error message

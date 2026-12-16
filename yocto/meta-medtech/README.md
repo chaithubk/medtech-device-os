@@ -203,7 +203,7 @@ bitbake medtech-my-service
 bitbake core-image-medtech
 ```
 
-For detailed recipe writing guidance, see [docs/RECIPES.md](../../docs/RECIPES.md).
+For detailed recipe writing guidance, see [docs/guides/recipes.md](../../docs/guides/recipes.md).
 
 ---
 
