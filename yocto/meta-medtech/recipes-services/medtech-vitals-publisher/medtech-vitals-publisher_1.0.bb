@@ -2,12 +2,12 @@ DESCRIPTION = "MedTech Vitals Publisher - MQTT vital signs publisher"
 SUMMARY = "Publishes patient vital signs over MQTT"
 HOMEPAGE = "https://github.com/chaithubk/medtech-vitals-publisher"
 LICENSE = "CLOSED"
-PV = "2.2.3"
+PV = "2.2.4"
 
 inherit systemd
 
 # v2.2.2 (matches medtech-platform docker-compose.yml)
-SRCREV = "723967fd10d04479804ac62e11b7f3da17a24cda"
+SRCREV = "76c2db6c4bf641557a7d80a599ca9cc3e74314ea"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-vitals-publisher.git;protocol=https;branch=main \
     file://vitals-publisher.service \
