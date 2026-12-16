@@ -193,6 +193,8 @@ jobs:
     uses: ./.github/workflows/build-image.yml
     with:
       save_cache: ${{ github.event_name == 'push' }}
+      # Keep the dev image building; main saves its sstate so PRs stay warm.
+      dev_image: true
     permissions:
       contents: read
       actions: write  # cache-gc job on main; the build job itself stays read-only

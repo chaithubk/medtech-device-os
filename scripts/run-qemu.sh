@@ -15,7 +15,8 @@ ARTIFACTS_DIR="$PROJECT_ROOT/artifacts"
 
 echo "=== MedTech Device OS - QEMU Runner ==="
 
-IMAGE_NAME="core-image-medtech"
+# Empty: boot core-image-medtech-dev when it is built, else core-image-medtech.
+IMAGE_NAME=""
 GRAPHICS="-nographic"
 DRY_RUN=0
 SSH_PORT=2222
@@ -191,6 +192,18 @@ if [[ -z "$KERNEL" ]]; then
 fi
 if [[ -z "$KERNEL" ]]; then
     KERNEL="$(pick_latest 'Image*')"
+fi
+
+if [[ -z "$IMAGE_NAME" ]]; then
+    if compgen -G "$IMAGE_DIR/core-image-medtech-dev-qemuarm64*.ext4" > /dev/null; then
+        IMAGE_NAME="core-image-medtech-dev"
+    else
+        IMAGE_NAME="core-image-medtech"
+    fi
+fi
+echo "Image name  : $IMAGE_NAME"
+if [[ "$IMAGE_NAME" == *-dev ]]; then
+    echo "              dev image: serial console root login (no password), gdb/strace, mosquitto_sub"
 fi
 
 ROOTFS="$IMAGE_DIR/${IMAGE_NAME}-qemuarm64.rootfs.ext4"
