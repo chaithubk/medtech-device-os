@@ -4,7 +4,6 @@ yocto/build/*
 yocto/build/conf/*
 yocto/poky/
 yocto/meta-openembedded/
-yocto/meta-qt6/
 yocto/meta-timesys/
 yocto/downloads/
 yocto/sstate-cache/
@@ -35,15 +34,13 @@ temp/
 
 # Generated packaging outputs
 artifacts/
-ghcr-qemu-run/
 
 # OS
 .DS_Store
 Thumbs.db
 
-# SBOM (generated, but track template)
-sbom/*.json
-!sbom/.gitkeep
+# SBOM outputs collected by scripts/process-sbom.sh
+sbom/
 
 # Environment
 .env
