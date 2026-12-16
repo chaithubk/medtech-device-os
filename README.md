@@ -31,9 +31,14 @@ an SSH public key for `medadmin`; see [First boot setup](docs/guides/first-boot-
 Open the repository in the VS Code dev container, then:
 
 ```bash
-bitbake core-image-medtech
-bash scripts/run-qemu.sh
+bitbake core-image-medtech          # release image: key-only SSH as medadmin
+bitbake core-image-medtech-dev      # dev image: root, no password, console and SSH
+bash scripts/run-qemu.sh            # boots the dev image if built, else the release image
+ssh -p 2222 root@127.0.0.1          # dev image (release image: medadmin, key from first boot)
 ```
+
+The dev image is for local QEMU work only. It is never packaged or released. See
+[Dev vs release image](scripts/README.md#dev-vs-release-image).
 
 Layer revisions are pinned in [`yocto/layers.lock`](yocto/layers.lock). Details:
 [developer quick start](docs/getting-started/quick-start-developer.md) and
