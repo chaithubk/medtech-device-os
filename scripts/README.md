@@ -116,20 +116,22 @@ This is the single recommended build path.
 
 | | `core-image-medtech` (release) | `core-image-medtech-dev` (dev only) |
 |---|---|---|
-| Serial console | First-boot SSH key wizard only; no login | `root` login, no password |
-| SSH (host :2222) | `medadmin`, key only, passwordless sudo | Same |
-| Debug tools | None | `gdb`, `gdbserver`, `strace` (`tools-debug`) |
-| Diagnostics | None | `mosquitto_sub`/`mosquitto_pub`, `curl`, `systemd-analyze` |
-| Built by | CI, nightly, release | `bitbake core-image-medtech-dev`; nightly as a build check |
+| Serial console | First-boot SSH key wizard only; no login | `root`, no password |
+| SSH (host 127.0.0.1:2222) | `medadmin`, key only, passwordless sudo | `ssh -p 2222 root@127.0.0.1`, no password |
+| Diagnostics | None | `mosquitto_sub`/`mosquitto_pub`, `systemd-analyze` |
+| Built by | CI, nightly, release | `bitbake core-image-medtech-dev`; nightly, and PRs that touch the image or access recipes |
 
 ```bash
 bitbake core-image-medtech-dev
 bash scripts/run-qemu.sh          # boots the dev image when built, else the release image
+ssh -p 2222 root@127.0.0.1
 ```
 
-Hardening lands in the release image and the dev image inherits it; only the access
-items above differ. `verify-release-package.sh` fails any bundle built from the dev
-image or containing its packages.
+The dev image adds no packages that need compiling; it reuses the release image's
+build and only assembles a second rootfs. Hardening lands in the release image and
+the dev image inherits it; only the access items above differ.
+`verify-release-package.sh` fails any bundle built from the dev image or carrying its
+packages.
 
 ### `bitbake` *(wrapper — transparent setup + optional analysis flags)*
 

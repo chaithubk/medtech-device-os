@@ -91,8 +91,8 @@ if ! grep -Eq '^payload/metadata/manifest\.json$' "$ARCHIVE_LISTING"; then
   exit 1
 fi
 
-# Dev-only content must never ship. core-image-medtech-dev adds these packages
-# (tools-debug, MQTT clients, diagnostics); reject a bundle that carries any.
+# Dev-only content must never ship. Reject a bundle that carries the dev image's
+# packages or lacks the first-boot key wizard the dev image drops.
 if [[ "$IMAGE_NAME" == *-dev ]]; then
   echo "Error: refusing to verify a development image as a release: $IMAGE_NAME" >&2
   exit 1
@@ -102,8 +102,12 @@ if [[ -z "$ROOTFS_MANIFEST" ]]; then
   echo "Error: archive does not contain the rootfs package manifest." >&2
   exit 1
 fi
-DEV_ONLY_PACKAGES_RE='^(gdb|gdbserver|strace|tcf-agent|mosquitto-clients|curl|systemd-analyze) '
+DEV_ONLY_PACKAGES_RE='^(mosquitto-clients|systemd-analyze|gdb|gdbserver|strace) '
 DEV_LEAKS="$(tar -xzOf "$ARCHIVE_PATH" "$ROOTFS_MANIFEST" | grep -E "$DEV_ONLY_PACKAGES_RE" || true)"
+if ! tar -xzOf "$ARCHIVE_PATH" "$ROOTFS_MANIFEST" | grep -Eq '^firstboot-ssh-setup '; then
+  DEV_LEAKS="${DEV_LEAKS:+$DEV_LEAKS
+}firstboot-ssh-setup missing (dev image access policy)"
+fi
 if [[ -n "$DEV_LEAKS" ]]; then
   echo "Error: release rootfs contains development-only packages:" >&2
   echo "$DEV_LEAKS" | sed 's#^#  #' >&2

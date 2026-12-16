@@ -41,6 +41,8 @@ jobs:
       # recipe tier; main, nightly and manual runs always build the full image.
       build_mode: ${{ steps.check.outputs.build_mode }}
       build_targets: ${{ steps.check.outputs.build_targets }}
+      # true when a change touches the dev image or the access policy it overrides.
+      dev_image: ${{ steps.check.outputs.dev_image }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -82,6 +84,14 @@ jobs:
           fi
 
           echo "skip_build=$SKIP_BUILD" >> "$GITHUB_OUTPUT"
+
+          # Build core-image-medtech-dev only when its recipe or the access policy it
+          # overrides changes; nightly builds it every night.
+          DEV_IMAGE=false
+          if echo "$CHANGED" | grep -Eq '^(yocto/meta-medtech/recipes-image/|yocto/meta-medtech/recipes-core/(openssh|firstboot-ssh-setup)/|yocto/meta-medtech/classes/medtech-image\.bbclass$)'; then
+            DEV_IMAGE=true
+          fi
+          echo "dev_image=$DEV_IMAGE" >> "$GITHUB_OUTPUT"
 
           if [[ "$SKIP_BUILD" == "true" ]]; then
             BUILD_MODE=none; BUILD_TARGETS=""
@@ -193,8 +203,7 @@ jobs:
     uses: ./.github/workflows/build-image.yml
     with:
       save_cache: ${{ github.event_name == 'push' }}
-      # Keep the dev image building; main saves its sstate so PRs stay warm.
-      dev_image: true
+      dev_image: ${{ needs.detect-changes.outputs.dev_image == 'true' }}
     permissions:
       contents: read
       actions: write  # cache-gc job on main; the build job itself stays read-only

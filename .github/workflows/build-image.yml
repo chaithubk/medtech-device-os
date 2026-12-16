@@ -130,9 +130,9 @@ jobs:
           bitbake "${KEEP_GOING[@]}" "${CI_BUILD_IMAGE}" 2>&1 | tee -a build.log
 
       - name: Build dev image
-        # Shares sstate with the CI image; adds tools-debug and diagnostics only.
+        # Reuses every package from the CI image; only adds a second rootfs.
         if: inputs.dev_image
-        timeout-minutes: 60
+        timeout-minutes: 30
         run: |
           cd yocto/build
           source ../poky/oe-init-build-env . > /dev/null 2>&1

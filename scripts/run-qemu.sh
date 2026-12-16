@@ -203,7 +203,7 @@ if [[ -z "$IMAGE_NAME" ]]; then
 fi
 echo "Image name  : $IMAGE_NAME"
 if [[ "$IMAGE_NAME" == *-dev ]]; then
-    echo "              dev image: serial console root login (no password), gdb/strace, mosquitto_sub"
+    echo "              dev image: root, no password, on the console and ssh -p ${SSH_PORT} root@127.0.0.1"
 fi
 
 ROOTFS="$IMAGE_DIR/${IMAGE_NAME}-qemuarm64.rootfs.ext4"
