@@ -1,6 +1,6 @@
 # Product identity in /usr/lib/os-release, using the os-release(5) fields for
-# image-based systems. ID, VERSION_ID and VERSION_CODENAME stay Poky's
-# (DISTRO_VERSION, e.g. 5.0.22 scarthgap): they describe the base OS. The
+# image-based systems. ID is the distro (medtech); VERSION_ID and VERSION_CODENAME
+# stay Poky's (DISTRO_VERSION, e.g. 5.0.22 scarthgap): they describe the base OS. The
 # product release is IMAGE_VERSION (SemVer, set from the release tag) and the
 # exact source is BUILD_ID (git commit of medtech-device-os).
 

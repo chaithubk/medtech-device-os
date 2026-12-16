@@ -13,7 +13,7 @@ MedTech Device OS follows the conventions the Yocto Project uses for Poky, appli
 | Base OS | `5.0.22 (scarthgap)` | Poky `DISTRO_VERSION` / `DISTRO_CODENAME`, from the layer pinned in `yocto/layers.lock` | `VERSION_ID`, `VERSION_CODENAME` in `/usr/lib/os-release`, release notes |
 | Layer pins | `poky 0096c7084e2b` | exact layer commits | `yocto/layers.lock`, release notes, E2E evidence |
 
-`/usr/lib/os-release` uses the os-release(5) fields for image-based systems (`IMAGE_ID`, `IMAGE_VERSION`, `BUILD_ID`, `VARIANT`), set by `meta-medtech/recipes-core/os-release/os-release.bbappend`. Poky's own `ID`, `VERSION_ID` and `VERSION_CODENAME` stay unchanged, so tooling that keys off the base distro keeps working.
+`/usr/lib/os-release` uses the os-release(5) fields for image-based systems (`IMAGE_ID`, `IMAGE_VERSION`, `BUILD_ID`, `VARIANT`), set by `meta-medtech/recipes-core/os-release/os-release.bbappend`. `ID` is the distro name (`medtech`, from `meta-medtech/conf/distro/medtech.conf`, which builds on Poky). Poky's `VERSION_ID` and `VERSION_CODENAME` stay unchanged, so tooling that keys off the base OS version keeps working.
 
 Development builds that are not releases report `IMAGE_VERSION=0.0.0-dev` with their commit as `BUILD_ID` (defaults in `meta-medtech/conf/layer.conf`).
 
