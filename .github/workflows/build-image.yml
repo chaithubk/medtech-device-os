@@ -37,6 +37,11 @@ on:
         required: false
         default: false
         type: boolean
+      upload_dev_image:
+        description: Upload the dev image as a short-lived CI artifact (needs dev_image; never released)
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -219,6 +224,40 @@ jobs:
           name: qemu-image-medtech
           path: artifacts/
           retention-days: 30
+          if-no-files-found: error
+
+      - name: Stage dev image for download
+        # Developer convenience only: kernel and rootfs laid out like a release
+        # payload, so unzipping into qemu-release/extracted/ lets run-qemu.sh boot it.
+        # Not a release artifact: no bundle, no SBOM, never attached to a release.
+        if: inputs.dev_image && inputs.upload_dev_image
+        run: |
+          DEPLOY=yocto/build/tmp/deploy/images/qemuarm64
+          OUT=dev-image/payload/image
+          mkdir -p "$OUT"
+          KERNEL="$(ls -1 "$DEPLOY"/Image-qemuarm64.bin "$DEPLOY"/Image 2>/dev/null | head -n1)"
+          ROOTFS="$DEPLOY/core-image-medtech-dev-qemuarm64.rootfs.ext4"
+          [[ -n "$KERNEL" && -f "$ROOTFS" ]] || { echo "::error::dev image kernel or rootfs missing in $DEPLOY"; exit 1; }
+          cp -L "$KERNEL" "$OUT/"
+          cp -L "$ROOTFS" "$OUT/"
+          cat > dev-image/README.txt << 'EOF'
+          MedTech DEV image (core-image-medtech-dev). Local QEMU use only. Never flash or expose it.
+          Root has no password on the console and over SSH.
+
+            unzip this artifact into <repo>/qemu-release/extracted/
+            bash scripts/run-qemu.sh
+            ssh -p 2222 root@127.0.0.1
+          EOF
+          (cd dev-image && sha256sum payload/image/* > SHA256SUMS)
+          ls -lh "$OUT"
+
+      - name: Upload dev image
+        if: inputs.dev_image && inputs.upload_dev_image
+        uses: actions/upload-artifact@v4
+        with:
+          name: qemu-image-medtech-dev
+          path: dev-image/
+          retention-days: 7
           if-no-files-found: error
 
       - name: Runner footprint report

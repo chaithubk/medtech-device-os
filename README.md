@@ -38,7 +38,7 @@ ssh -p 2222 root@127.0.0.1          # dev image (release image: medadmin, key fr
 ```
 
 The dev image is for local QEMU work only. It is never packaged or released. See
-[Dev vs release image](scripts/README.md#dev-vs-release-image).
+[Dev and release image](docs/guides/dev-vs-release-image.md).
 
 Layer revisions are pinned in [`yocto/layers.lock`](yocto/layers.lock). Details:
 [developer quick start](docs/getting-started/quick-start-developer.md) and

@@ -114,6 +114,8 @@ This is the single recommended build path.
 
 ### Dev vs release image
 
+Full guide: [Dev and release image](../docs/guides/dev-vs-release-image.md).
+
 | | `core-image-medtech` (release) | `core-image-medtech-dev` (dev only) |
 |---|---|---|
 | Serial console | First-boot SSH key wizard only; no login | `root`, no password |
