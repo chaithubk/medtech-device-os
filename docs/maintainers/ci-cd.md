@@ -41,6 +41,7 @@ Superseded PR runs are cancelled. Builds on `main` always finish so the cache is
 4. **Image policy.** The image exists, the manifest contains no `-dbg`/`-dev`/`-staticdev` or debug tools, and the Python runtime passes its sanity check.
 5. **SBOM.** The SPDX archive is collected. An image without one fails.
 6. **Bundle.** `package-verify-bundle` produces the bundle, manifest and `SHA256SUMS`, uploaded as the `qemu-image-medtech` artifact.
+6a. **Dev image (optional).** With `dev_image`, `core-image-medtech-dev` is built after the release image in the same tree (about 2 minutes). `ci.yml` sets it only when image recipes, `medtech-image.bbclass`, `openssh` or `firstboot-ssh-setup` change; `nightly.yml` always sets it and uploads `qemu-image-medtech-dev` for 7 days; `release.yml` never does. It is never packaged and has no SBOM. See [Dev and release image](../guides/dev-vs-release-image.md).
 7. **QEMU smoke.** `scripts/e2e-qemu.sh` boots the uploaded artifact and checks that:
    - the services start;
    - the broker is device-only;

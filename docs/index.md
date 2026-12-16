@@ -9,6 +9,7 @@ Use [readme.md](readme.md) for the quick entry page.
 |---|---|
 | Run the latest release in QEMU | [Quick Start for Users](getting-started/quick-start-user.md) |
 | Build from source | [Quick Start for Developers](getting-started/quick-start-developer.md) |
+| Choose the dev or release image | [Dev and release image](guides/dev-vs-release-image.md) |
 | SSH troubleshooting | [SSH Provisioning Guide](guides/ssh-provisioning.md) |
 | Deployment troubleshooting | [Deployment Troubleshooting](guides/deployment-troubleshooting.md) |
 | Build and Yocto workflow details | [Build Guide](guides/build-guide.md) |
@@ -34,6 +35,7 @@ Use [readme.md](readme.md) for the quick entry page.
 | File | Purpose | Audience |
 |---|---|---|
 | [First Boot Setup](guides/first-boot-setup.md) | First-boot SSH onboarding for public images | Users |
+| [Dev and release image](guides/dev-vs-release-image.md) | Why there are two images, which to run, how to log in | Everyone |
 | [SSH Provisioning Guide](guides/ssh-provisioning.md) | Standard SSH setup and troubleshooting | Everyone |
 | [Advanced SSH Provisioning](guides/ssh-provisioning-advanced.md) | Implementation details and environment chain | Maintainers |
 

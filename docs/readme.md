@@ -16,6 +16,7 @@ For the complete file-by-file index, see [index.md](index.md).
 
 - [Quick Start for Users](getting-started/quick-start-user.md)
 - [First Boot Setup](guides/first-boot-setup.md)
+- [Dev and release image](guides/dev-vs-release-image.md)
 - [Deployment Troubleshooting](guides/deployment-troubleshooting.md)
 
 ### Developers

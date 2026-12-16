@@ -112,6 +112,29 @@ bitbake core-image-medtech
 `bitbake` is a wrapper (`scripts/bitbake`) that always ensures setup is ready.
 This is the single recommended build path.
 
+### Dev vs release image
+
+Full guide: [Dev and release image](../docs/guides/dev-vs-release-image.md).
+
+| | `core-image-medtech` (release) | `core-image-medtech-dev` (dev only) |
+|---|---|---|
+| Serial console | First-boot SSH key wizard only; no login | `root`, no password |
+| SSH (host 127.0.0.1:2222) | `medadmin`, key only, passwordless sudo | `ssh -p 2222 root@127.0.0.1`, no password |
+| Diagnostics | None | `mosquitto_sub`/`mosquitto_pub`, `systemd-analyze` |
+| Built by | CI, nightly, release | `bitbake core-image-medtech-dev`; nightly, and PRs that touch the image or access recipes |
+
+```bash
+bitbake core-image-medtech-dev
+bash scripts/run-qemu.sh          # boots the dev image when built, else the release image
+ssh -p 2222 root@127.0.0.1
+```
+
+The dev image adds no packages that need compiling; it reuses the release image's
+build and only assembles a second rootfs. Hardening lands in the release image and
+the dev image inherits it; only the access items above differ.
+`verify-release-package.sh` fails any bundle built from the dev image or carrying its
+packages.
+
 ### `bitbake` *(wrapper — transparent setup + optional analysis flags)*
 
 **A transparent wrapper around the real BitBake binary that handles environment setup and enables optional analysis flags.**
