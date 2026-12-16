@@ -1,8 +1,8 @@
-# MedTech MQTT broker configuration overlay
+# MedTech MQTT broker configuration
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
 SRC_URI += " \
-    file://medtech-mosquitto.conf \
+    file://mosquitto.conf \
 "
 
 inherit systemd
@@ -10,10 +10,8 @@ inherit systemd
 SYSTEMD_SERVICE:${PN} = "mosquitto.service"
 SYSTEMD_AUTO_ENABLE:${PN} = "enable"
 
+# Install over the stock mosquitto.conf. The previous conf.d drop-in was never
+# loaded: the stock file leaves include_dir commented out.
 do_install:append() {
-    install -D -m 0644 ${WORKDIR}/medtech-mosquitto.conf ${D}${sysconfdir}/mosquitto/conf.d/medtech.conf
-    # Ensure persistence directory exists
-    install -d ${D}${localstatedir}/lib/mosquitto
+    install -m 0644 ${WORKDIR}/mosquitto.conf ${D}${sysconfdir}/mosquitto/mosquitto.conf
 }
-
-FILES:${PN} += "${localstatedir}/lib/mosquitto"
