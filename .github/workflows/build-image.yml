@@ -235,7 +235,10 @@ jobs:
           DEPLOY=yocto/build/tmp/deploy/images/qemuarm64
           OUT=dev-image/payload/image
           mkdir -p "$OUT"
-          KERNEL="$(ls -1 "$DEPLOY"/Image-qemuarm64.bin "$DEPLOY"/Image 2>/dev/null | head -n1)"
+          KERNEL=""
+          for candidate in "$DEPLOY/Image-qemuarm64.bin" "$DEPLOY/Image"; do
+            if [[ -f "$candidate" ]]; then KERNEL="$candidate"; break; fi
+          done
           ROOTFS="$DEPLOY/core-image-medtech-dev-qemuarm64.rootfs.ext4"
           [[ -n "$KERNEL" && -f "$ROOTFS" ]] || { echo "::error::dev image kernel or rootfs missing in $DEPLOY"; exit 1; }
           cp -L "$KERNEL" "$OUT/"
