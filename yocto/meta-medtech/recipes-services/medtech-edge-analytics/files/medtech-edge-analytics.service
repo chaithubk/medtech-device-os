@@ -14,7 +14,42 @@ StandardError=journal
 SyslogIdentifier=edge-analytics
 EnvironmentFile=/etc/medtech/edge-analytics.env
 Environment=MEDTECH_VITALS_SCHEMA=/usr/share/medtech/contracts/vitals/current.json
-User=root
+
+# Runs as a transient unprivileged user; reads the model and contracts, writes nothing.
+DynamicUser=yes
+# The broker is on-device (mosquitto listens on 127.0.0.1): no other network.
+IPAddressDeny=any
+IPAddressAllow=localhost
+# TFLite/XNNPACK may allocate executable memory, so MemoryDenyWriteExecute stays off.
+# Sandbox (systemd.exec). Keep in step with the other MedTech units; the
+# systemd-analyze security gate in CI fails if a unit drifts above its threshold.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# Hide other processes. ProcSubset=pid is not set: TFLite (cpuinfo) reads /proc/cpuinfo.
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+UMask=0077
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+Environment=PYTHONDONTWRITEBYTECODE=1
 
 [Install]
 WantedBy=multi-user.target

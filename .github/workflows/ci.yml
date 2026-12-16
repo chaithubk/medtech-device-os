@@ -110,7 +110,8 @@ jobs:
 
   static:
     name: Static checks
-    runs-on: ubuntu-22.04
+    # 24.04 ships systemd 255; `systemd-analyze security --offline` needs >= 252.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -138,6 +139,10 @@ jobs:
           grep -q '^require conf/distro/poky.conf$' "yocto/meta-medtech/conf/distro/${distro}.conf" \
             || { echo "::error::${distro}.conf must build on conf/distro/poky.conf"; exit 1; }
           echo "DISTRO=${distro} resolves"
+
+      - name: Service unit sandbox
+        # Fails if a unit's systemd-analyze exposure rises above 2.0 (shipped units are ~1.2).
+        run: bash scripts/check-unit-security.sh
 
       - name: Shell syntax
         run: |
