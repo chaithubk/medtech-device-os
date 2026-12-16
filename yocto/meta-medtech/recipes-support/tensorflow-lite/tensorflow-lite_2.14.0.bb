@@ -20,6 +20,7 @@ SRC_URI = " \
     git://github.com/jax-ml/ml_dtypes.git;protocol=https;nobranch=1;name=mldtypes;destsuffix=tflite-deps/ml_dtypes \
     git://github.com/google/ruy.git;protocol=https;nobranch=1;name=ruy;destsuffix=tflite-deps/ruy \
     git://github.com/google/pthreadpool.git;protocol=https;nobranch=1;name=pthreadpool;destsuffix=tflite-deps/pthreadpool \
+    git://github.com/Maratyszcza/FXdiv.git;protocol=https;nobranch=1;name=fxdiv;destsuffix=tflite-deps/FXdiv \
     https://storage.googleapis.com/mirror.tensorflow.org/github.com/petewarden/OouraFFT/archive/v1.0.tar.gz;name=fft2d;downloadfilename=oourafft-v1.0.tar.gz;subdir=tflite-deps \
     https://storage.googleapis.com/mirror.tensorflow.org/github.com/intel/ARM_NEON_2_x86_SSE/archive/a15b489e1222b2087007546b4912e21293ea86ff.tar.gz;name=neon2sse;downloadfilename=neon2sse-a15b489e.tar.gz;subdir=tflite-deps \
 "
@@ -37,6 +38,9 @@ SRCREV_mldtypes = "5b9fc9ad978757654843f4a8d899715dbea30e88"
 SRCREV_ruy = "3286a34cc8de6149ac6844107dfdffac91531e72"
 # tensorflow/lite/cmake/DownloadPThreadPool.cmake (repo moved to google/).
 SRCREV_pthreadpool = "545ebe9f225aec6dca49109516fac02e973a3de2"
+# pthreadpool clones FXdiv at master unless FXDIV_SOURCE_DIR is set; this is
+# the revision tensorflow/workspace2.bzl pins.
+SRCREV_fxdiv = "63058eff77e11aa15bf531df5dd34395ec3017c8"
 SRC_URI[fft2d.sha256sum] = "5f4dabc2ae21e1f537425d58a49cdca1c49ea11db0d6271e2a4b27e9697548eb"
 SRC_URI[neon2sse.sha256sum] = "019fbc7ec25860070a1d90e12686fc160cfb33e22aa063c80f52b363f1361e9d"
 
@@ -88,6 +92,7 @@ EXTRA_OECMAKE = " \
     -DFETCHCONTENT_SOURCE_DIR_ML_DTYPES=${TFLITE_DEPS}/ml_dtypes \
     -DFETCHCONTENT_SOURCE_DIR_RUY=${TFLITE_DEPS}/ruy \
     -DPTHREADPOOL_SOURCE_DIR=${TFLITE_DEPS}/pthreadpool \
+    -DFXDIV_SOURCE_DIR=${TFLITE_DEPS}/FXdiv \
     -DTFLITE_VERSION_MAJOR=${TF_MAJOR} \
     -DPYTHON_TARGET_INCLUDE=${RECIPE_SYSROOT}${includedir}/${PYTHON_DIR} \
     -DNUMPY_TARGET_INCLUDE=${RECIPE_SYSROOT}${PYTHON_SITEPACKAGES_DIR}/numpy/core/include \
