@@ -17,6 +17,7 @@ S = "${WORKDIR}/git"
 # Now satisfied by the RPROVIDES in the tensorflow-lite recipe
 RDEPENDS:${PN} = " \
     python3-core \
+    python3-fastjsonschema \
     python3-numpy \
     python3-paho-mqtt \
     python3-pyyaml \
