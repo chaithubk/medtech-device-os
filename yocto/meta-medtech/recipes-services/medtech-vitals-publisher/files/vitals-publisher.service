@@ -4,7 +4,12 @@ Wants=network-online.target mosquitto.service medtech-edge-analytics.service
 After=network-online.target mosquitto.service medtech-edge-analytics.service
 
 [Service]
-Type=simple
+Type=notify
+NotifyAccess=main
+# READY=1 after start-up; WATCHDOG=1 from the publish loop. A hung service stops
+# pinging and systemd restarts it. Slow TCG boots get a long start timeout.
+WatchdogSec=30s
+TimeoutStartSec=120s
 WorkingDirectory=/opt/medtech/vitals-publisher
 ExecStart=/usr/bin/python3 -m src
 Restart=on-failure
