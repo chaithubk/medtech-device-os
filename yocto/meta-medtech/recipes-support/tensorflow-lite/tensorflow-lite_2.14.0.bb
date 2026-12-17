@@ -124,6 +124,8 @@ do_compile:append() {
     cp -r "${TENSORFLOW_LITE_DIR}/python/interpreter_wrapper" "${B}"
     cp "${TENSORFLOW_LITE_DIR}/tools/pip_package/setup_with_binary.py" "${B}/setup.py"
     cp "${TENSORFLOW_LITE_DIR}/python/interpreter.py" "${B}/tflite_runtime"
+    # interpreter.py imports these two at module load (as the upstream pip build ships them)
+    cp "${TENSORFLOW_LITE_DIR}/python/metrics/metrics_interface.py" "${TENSORFLOW_LITE_DIR}/python/metrics/metrics_portable.py" "${B}/tflite_runtime"
     
     # 3. Initialize the package and include the built C++ wrapper
     echo "__version__ = '${TENSORFLOW_VERSION}'" >> "${B}/tflite_runtime/__init__.py"

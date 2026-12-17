@@ -7,6 +7,9 @@ Runs on the host against QEMU user-mode host forwards of the guest's Mosquitto
 Always:
   - /healthz is ok, /api/state reports Connected with fresh vitals, and its
     sequence advances (vitals keep flowing publisher -> broker -> UI).
+  - /api/state shows a fresh sepsis prediction (edge-analytics -> broker -> UI),
+    which proves the edge service and its model run on the device even when the
+    broker is not reachable from the host.
 
 --broker device-only (default; the shipped configuration):
   - the broker must refuse MQTT connections from outside the device, so no
@@ -213,6 +216,7 @@ def main() -> int:
                 and ui_state.get("age_s") is not None
                 and ui_state["age_s"] <= args.stale_limit_s
                 and ui_updates >= args.min_ui_updates
+                and bool((ui_state.get("prediction") or {}).get("available"))
             )
             bus_ok = args.broker == "device-only" or (
                 len(collector.vitals) >= args.min_vitals
@@ -254,6 +258,8 @@ def main() -> int:
                 failures.append(f"/api/state age_s {ui_state.get('age_s')!r} exceeds {args.stale_limit_s}s")
             elif ui_updates < args.min_ui_updates:
                 failures.append(f"/api/state seq advanced {ui_updates} times, need {args.min_ui_updates}")
+            elif not (ui_state.get("prediction") or {}).get("available"):
+                failures.append(f"/api/state shows no prediction: {ui_state.get('prediction')!r}")
 
         report = {
             "result": "pass" if not failures else "fail",
