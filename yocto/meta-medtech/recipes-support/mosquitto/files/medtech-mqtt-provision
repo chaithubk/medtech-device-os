@@ -1,0 +1,51 @@
+#!/bin/sh
+# Create broker accounts from the ACL on first boot. One random password per user,
+# nothing baked into the image or git. Idempotent: does nothing once provisioned.
+#
+#   /etc/mosquitto/medtech.acl  ->  <dir>/acl      broker ACL (copy owned by the broker)
+#                                   <dir>/passwd   hashed passwords (mosquitto_passwd)
+#                                   <dir>/<user>.pw plaintext for that service only (0600)
+# Services read <user>.pw through systemd LoadCredential. If the ACL defines a "dev"
+# user (dev image only), its login is also written to root's mosquitto_sub/pub config.
+set -eu
+
+DIR="${MEDTECH_MQTT_DIR:-/var/lib/medtech/mqtt}"
+ACL_SRC="${MEDTECH_ACL_SRC:-/etc/mosquitto/medtech.acl}"
+BROKER_USER="${MEDTECH_BROKER_USER:-mosquitto}"
+ROOT_HOME="${MEDTECH_ROOT_HOME:-/root}"
+
+users="$(sed -n 's/^user[[:space:]]\{1,\}//p' "$ACL_SRC")"
+[ -n "$users" ] || { echo "no users in $ACL_SRC" >&2; exit 1; }
+
+done_all=1
+for u in $users; do [ -s "$DIR/$u.pw" ] || done_all=0; done
+if [ "$done_all" = 1 ] && [ -s "$DIR/passwd" ] && [ -s "$DIR/acl" ]; then
+    exit 0
+fi
+
+# Directories must be traversable by the broker user (mosquitto drops privileges
+# before opening its files); the files themselves stay private.
+umask 022
+mkdir -p "$DIR"
+chmod 0755 "$DIR"
+umask 077
+rm -f "$DIR/passwd.new"
+for u in $users; do
+    # 256 random bits as hex. Only applets the image's BusyBox has (no head -c, od -A or base64).
+    pw="$(dd if=/dev/urandom bs=32 count=1 2>/dev/null | sha256sum | cut -d' ' -f1)"
+    [ "${#pw}" -eq 64 ] || { echo "could not generate a password for $u" >&2; exit 1; }
+    mosquitto_passwd -b -c "$DIR/passwd.new.$u" "$u" "$pw" >/dev/null 2>&1 || { echo "mosquitto_passwd failed for $u" >&2; exit 1; }
+    cat "$DIR/passwd.new.$u" >> "$DIR/passwd.new"
+    rm -f "$DIR/passwd.new.$u"
+    printf '%s\n' "$pw" > "$DIR/$u.pw"
+    if [ "$u" = dev ]; then
+        for t in sub pub; do
+            mkdir -p "$ROOT_HOME/.config"
+            chmod 0700 "$ROOT_HOME/.config"
+            printf -- '-u dev\n-P %s\n' "$pw" > "$ROOT_HOME/.config/mosquitto_$t"
+        done
+    fi
+done
+cp "$ACL_SRC" "$DIR/acl"
+mv "$DIR/passwd.new" "$DIR/passwd"
+chown "$BROKER_USER" "$DIR/passwd" "$DIR/acl" 2>/dev/null || chown "$BROKER_USER:$BROKER_USER" "$DIR/passwd" "$DIR/acl"

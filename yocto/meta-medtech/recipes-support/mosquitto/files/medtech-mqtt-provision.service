@@ -1,0 +1,14 @@
+[Unit]
+Description=Provision MQTT broker accounts
+Before=mosquitto.service vitals-publisher.service medtech-edge-analytics.service clinician-ui.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/medtech/mqtt-provision
+# Errors here stop the broker and every service; show them on the serial console.
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

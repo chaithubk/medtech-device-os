@@ -140,6 +140,14 @@ jobs:
             || { echo "::error::${distro}.conf must build on conf/distro/poky.conf"; exit 1; }
           echo "DISTRO=${distro} resolves"
 
+      - name: Broker ACL enforces single writer
+        # Real provisioning script + shipped mosquitto.conf/medtech.acl against a local broker.
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q mosquitto mosquitto-clients
+          sudo systemctl stop mosquitto
+          # Builds the image's BusyBox (about 20 s) so provisioning is tested with the same applets.
+          bash scripts/test-broker-acl.sh
+
       - name: Recipes declare a licence
         # CLOSED leaves no licence in the SPDX SBOM; every recipe needs LIC_FILES_CHKSUM.
         run: |

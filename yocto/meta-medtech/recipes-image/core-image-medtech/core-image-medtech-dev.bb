@@ -24,7 +24,7 @@ IMAGE_INSTALL:append = " ${MEDTECH_DEV_PKGS}"
 
 # sshd reads sshd_config.d in order and keeps the first value, so this drop-in
 # overrides the key-only policy in 10-medtech-dev.conf for this image only.
-ROOTFS_POSTPROCESS_COMMAND += "medtech_dev_sshd_open; medtech_dev_no_watchdog; "
+ROOTFS_POSTPROCESS_COMMAND += "medtech_dev_sshd_open; medtech_dev_no_watchdog; medtech_dev_broker_login; "
 medtech_dev_sshd_open() {
     install -d ${IMAGE_ROOTFS}${sysconfdir}/ssh/sshd_config.d
     cat > ${IMAGE_ROOTFS}${sysconfdir}/ssh/sshd_config.d/05-medtech-dev-image.conf << EOF
@@ -42,4 +42,10 @@ medtech_dev_no_watchdog() {
         install -d ${IMAGE_ROOTFS}${sysconfdir}/systemd/system/$u.service.d
         printf '[Service]\nWatchdogSec=0\n' > ${IMAGE_ROOTFS}${sysconfdir}/systemd/system/$u.service.d/10-dev-no-watchdog.conf
     done
+}
+
+# Developer account on the broker: full access, no ACL limits. The login is written
+# to root's mosquitto_sub/pub config on first boot, so `mosquitto_sub -t '#' -v` just works.
+medtech_dev_broker_login() {
+    printf '\n# core-image-medtech-dev only.\nuser dev\ntopic readwrite #\n' >> ${IMAGE_ROOTFS}${sysconfdir}/mosquitto/medtech.acl
 }
