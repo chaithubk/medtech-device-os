@@ -154,8 +154,8 @@ A GitHub Actions workflow MUST detect when a consumer service repo releases a ne
 | NFR-001 | Image MUST be built reproducibly (bit-identical given identical inputs) | IEC 62304 §8 (configuration management) |
 | NFR-002 | SBOM MUST cover 100% of installed packages with license, version, and supplier | FDA Cybersecurity Premarket Guidance (2023) |
 | NFR-003 | Read-only rootfs MUST be enforced at mount level, not software convention | HIPAA §164.312(c) (integrity controls) |
-| NFR-004 | All services MUST restart automatically after crash within 30 seconds | IEC 60601-1-8 §5.2 (alarm system availability) |
-| NFR-005 | CI MUST validate QEMU boot and service communication before any image is promoted | ISO 14971 §10 (verification) |
+| NFR-004 | All services MUST restart automatically after crash within 30 seconds | IEC 60601-1-8 (alarm system availability, concept only) |
+| NFR-005 | CI MUST validate QEMU boot and service communication before any image is promoted | ISO 14971 (verification of risk control measures, concept only) |
 | NFR-006 | `contracts/contract-pin.json` MUST be updated within 24 hours of a contract release | Program governance SLA |
 
 ---
@@ -164,9 +164,9 @@ A GitHub Actions workflow MUST detect when a consumer service repo releases a ne
 
 | Standard | Relevance to This Product |
 |---|---|
-| **IEC 60601-1-8:2006+AMD1:2012** | Device OS is the substrate on which the physiological alarm system runs. Read-only rootfs and systemd restart policies directly address §5.2 (alarm system availability) and §6.3 (alarm response time preservation across reboots). |
+| **IEC 60601-1-8:2006+AMD1:2012** | Device OS is the substrate on which the physiological alarm system runs. Read-only rootfs and systemd restart policies address the alarm system availability concept and the delay-disclosure concept (§6.4) across reboots. |
 | **ISO 14971:2019 §7** | Read-only rootfs is a risk control for the hazard "unauthorized modification of inference binary." SBOM is a risk control for the hazard "unknown vulnerable third-party component." |
-| **IEC 62304:2015 §8** | BitBake produces a reproducible software item configuration. `SRCREV` pinning in recipes constitutes item-level change control. SBOM constitutes the software architecture document at release. |
+| **IEC 62304:2015 §8** | BitBake produces a reproducible software item configuration. `SRCREV` pinning in recipes constitutes item-level change control. SBOM supports the software configuration item inventory at release. |
 | **FDA Cybersecurity Premarket Guidance (Sep 2023)** | SPDX 2.2 SBOM is explicitly required. The guidance also recommends post-market SBOM update procedures, which the automated contract/SRCREV drift workflows partially satisfy. |
 | **NIST SP 800-193 (Platform Firmware Resiliency)** | Read-only rootfs + planned dm-verity constitutes a Protection mechanism under the Detect/Protect/Recover triad. |
 | **HL7 FHIR / IHE IUA** | Device identity and OS version can be surfaced as FHIR `Device` resource attributes for EHR audit logs. |
