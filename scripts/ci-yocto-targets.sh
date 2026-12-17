@@ -3,9 +3,12 @@
 #
 # Prints two lines for $GITHUB_OUTPUT:
 #   mode=none     no Yocto-affecting change
-#   mode=recipes  only recipe directories under yocto/meta-medtech/recipes-*/<dir>/ changed;
-#                 targets=<space-separated PNs> are checked up to do_package_qa
+#   mode=recipes  only recipe files (.bb, .bbappend) under yocto/meta-medtech/recipes-*/<dir>/
+#                 changed; targets=<space-separated PNs> are checked up to do_package_qa
 #   mode=image    anything else under yocto/ (conf, classes, layer.conf, image recipes, ...),
+#                 including files a recipe installs (recipes-*/<dir>/files/: systemd units,
+#                 env files, broker and sshd config), which change runtime behaviour that
+#                 only a booted image can prove,
 #                 or the QEMU E2E harness (scripts/e2e-qemu.sh, tests/e2e/), or the image
 #                 build definition (build-image.yml, yocto-* and package-verify-bundle actions)
 #                 needs the full image build
@@ -36,7 +39,10 @@ while IFS= read -r path; do
   [[ "$path" == yocto/* ]] || continue
   [[ "$path" == *.md ]] && continue
 
-  if [[ "$path" =~ ^${LAYER}/recipes-[^/]+/([^/]+)/ ]]; then
+  if [[ "$path" =~ ^${LAYER}/recipes-[^/]+/[^/]+/files/ ]]; then
+    # Installed payload (units, env, config): boot the image to prove it.
+    mode="image"
+  elif [[ "$path" =~ ^${LAYER}/recipes-[^/]+/([^/]+)/ ]]; then
     recipe_dir="$(echo "$path" | cut -d/ -f1-4)"
     found=0
     while IFS= read -r f; do
