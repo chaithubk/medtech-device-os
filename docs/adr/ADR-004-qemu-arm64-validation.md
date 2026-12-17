@@ -78,7 +78,7 @@ QEMU eliminates all of these costs during the initial software validation phase,
 
 ### 5. Regulatory Benefit: Reproducible Design Verification Evidence
 
-IEC 62304 §5.7 requires integration testing evidence that is reproducible and traceable. QEMU produces bit-identical test execution environments across every CI run, every runner, and every point in time. Physical hardware test results can vary due to hardware drift, thermal conditions, or board-to-board variation.
+IEC 62304 §5.6 requires integration testing evidence that is reproducible and traceable. QEMU produces bit-identical test execution environments across every CI run, every runner, and every point in time. Physical hardware test results can vary due to hardware drift, thermal conditions, or board-to-board variation.
 
 QEMU-based design verification evidence is:
 - Fully reproducible: same inputs always produce same outputs
@@ -93,7 +93,7 @@ QEMU-based design verification evidence is:
 
 - Software team can develop and validate the full stack without hardware availability
 - CI pipeline runs at GitHub Actions scale (parallel, ephemeral, zero hardware cost)
-- Reproducible, archivable design verification evidence for IEC 62304 §5.7
+- Reproducible, archivable design verification evidence for IEC 62304 §5.6
 - No hardware procurement risk on the critical path
 - QEMU `virt` machine boot provides clean separation of software and hardware concerns
 
@@ -142,8 +142,8 @@ QEMU-based design verification evidence is:
 
 | Standard | Relationship to This Decision |
 |---|---|
-| **IEC 62304:2015 §5.7** | Integration testing in QEMU constitutes valid design verification evidence provided the test environment is documented and its limitations (QEMU vs. hardware gaps) are explicitly recorded (this ADR). |
-| **ISO 14971:2019 §10** | QEMU CI provides a reproducible verification environment for risk controls (e.g., "service restarts within 30 seconds after crash"). |
+| **IEC 62304:2015 §5.6** | Integration testing in QEMU constitutes valid design verification evidence provided the test environment is documented and its limitations (QEMU vs. hardware gaps) are explicitly recorded (this ADR). |
+| **ISO 14971:2019 (verification of risk control measures)** | QEMU CI provides a reproducible verification environment for risk controls (e.g., "service restarts within 30 seconds after crash"). |
 | **IEC 60601-1-8:2006+AMD1:2012** | QEMU latency benchmarks are explicitly **not** used to satisfy the < 100 ms alarm response time requirement. Physical NXP i.MX8MP hardware validation is required for that specific compliance claim. This is documented as a program milestone gate. |
 | **FDA Software Premarket Guidance (2023)** | This ADR constitutes the documented "design verification strategy" rationale, explicitly recording which tests apply to QEMU and which are deferred to hardware, as required for the Software Development Plan. |
 
@@ -153,7 +153,7 @@ QEMU-based design verification evidence is:
 
 This decision expires and must be revisited when:
 - NXP i.MX8MP EVK hardware is available and BSP is stable in the Yocto layer
-- Physical inference latency validation is required for IEC 60601-1-8 §6.3 compliance evidence
+- Physical inference latency validation is required for IEC 60601-1-8 §6.4 (disclosure of delays) evidence
 - NPU delegate integration begins
 
 At that milestone, this ADR transitions from "Accepted" to "Superseded" and a new ADR documents the hardware validation strategy.
