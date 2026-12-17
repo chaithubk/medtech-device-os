@@ -140,6 +140,16 @@ jobs:
             || { echo "::error::${distro}.conf must build on conf/distro/poky.conf"; exit 1; }
           echo "DISTRO=${distro} resolves"
 
+      - name: Recipes declare a licence
+        # CLOSED leaves no licence in the SPDX SBOM; every recipe needs LIC_FILES_CHKSUM.
+        run: |
+          set -euo pipefail
+          if grep -rn --include='*.bb' --include='*.bbappend' 'LICENSE *= *"CLOSED"' yocto/meta-medtech; then
+            echo "::error::LICENSE = \"CLOSED\" found; declare a real licence with LIC_FILES_CHKSUM"
+            exit 1
+          fi
+          echo "no CLOSED licences"
+
       - name: Service unit sandbox
         # Fails if a unit's systemd-analyze exposure rises above 2.0 (shipped units are ~1.2).
         run: bash scripts/check-unit-security.sh

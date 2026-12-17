@@ -244,16 +244,16 @@ inherit setuptools3
 
 | License | `LICENSE` value | Notes |
 |---|---|---|
-| Proprietary/internal | `"CLOSED"` | No `LIC_FILES_CHKSUM` needed |
 | MIT | `"MIT"` | Requires `LIC_FILES_CHKSUM` |
 | Apache 2.0 | `"Apache-2.0"` | Requires `LIC_FILES_CHKSUM` |
 | GPL 2.0 | `"GPL-2.0-only"` | Careful with image licensing |
 
-For internal code, use `CLOSED`:
+MedTech service code is Apache-2.0. Declare it with the common licence text so the SPDX SBOM carries a real licence:
 ```bitbake
-LICENSE = "CLOSED"
-LIC_FILES_CHKSUM = ""
+LICENSE = "Apache-2.0"
+LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
 ```
+`LICENSE = "CLOSED"` is rejected by the static check in `ci.yml`.
 
 ---
 

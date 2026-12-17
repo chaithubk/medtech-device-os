@@ -1,7 +1,8 @@
 SUMMARY = "MedTech developer image: core-image-medtech with open console and SSH login"
 DESCRIPTION = "Development-only variant for QEMU and bench work. Never released: \
 scripts/verify-release-package.sh rejects any bundle built from it."
-LICENSE = "CLOSED"
+LICENSE = "MIT"
+LIC_FILES_CHKSUM = "file://${COREBASE}/meta/COPYING.MIT;md5=3da9cfbcb788c80a0384361b4de20420"
 
 require recipes-image/core-image-medtech/core-image-medtech.bb
 
