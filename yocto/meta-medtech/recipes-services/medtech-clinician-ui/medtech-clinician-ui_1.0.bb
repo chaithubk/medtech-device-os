@@ -1,7 +1,8 @@
 DESCRIPTION = "MedTech Clinician UI - web dashboard (MQTT subscriber + HTTP/SSE)"
 SUMMARY = "Python service that renders patient vitals to a browser over Server-Sent Events"
 HOMEPAGE = "https://github.com/chaithubk/medtech-clinician-ui"
-LICENSE = "CLOSED"
+LICENSE = "Apache-2.0"
+LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
 # v3.0.0: Python web dashboard (matches medtech-platform docker-compose.yml).
 PV = "3.1.0"
 
