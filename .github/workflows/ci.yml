@@ -125,6 +125,20 @@ jobs:
       - name: Validate pinned layer lock
         run: bash scripts/clone-with-retry.sh --check
 
+      - name: Distro config resolves
+        # A typo in DISTRO fails every build only after the long Yocto setup.
+        run: |
+          set -euo pipefail
+          distro="$(sed -n 's/^DISTRO = "\(.*\)"$/\1/p' yocto/conf/local.conf.sample)"
+          [[ -n "$distro" ]] || { echo "::error::DISTRO not set in yocto/conf/local.conf.sample"; exit 1; }
+          if [[ "$distro" != poky && ! -f "yocto/meta-medtech/conf/distro/${distro}.conf" ]]; then
+            echo "::error::DISTRO=${distro} has no yocto/meta-medtech/conf/distro/${distro}.conf"
+            exit 1
+          fi
+          grep -q '^require conf/distro/poky.conf$' "yocto/meta-medtech/conf/distro/${distro}.conf" \
+            || { echo "::error::${distro}.conf must build on conf/distro/poky.conf"; exit 1; }
+          echo "DISTRO=${distro} resolves"
+
       - name: Shell syntax
         run: |
           set -euo pipefail

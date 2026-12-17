@@ -162,7 +162,7 @@ Located at `yocto/build/conf/local.conf` (generated from `yocto/conf/local.conf.
 | Variable | Purpose | Default |
 |---|---|---|
 | `MACHINE` | Target hardware | `qemuarm64` |
-| `DISTRO` | Yocto distribution | `poky` |
+| `DISTRO` | Yocto distribution (`meta-medtech/conf/distro/medtech.conf`, built on Poky) | `medtech` |
 | `IMAGE_ROOTFS_SIZE` | Root filesystem size (kB) | `524288` (512 MB) |
 | `BB_NUMBER_THREADS` | BitBake parallel tasks | Auto (CPU count) |
 | `PARALLEL_MAKE` | `make` parallelism | Auto |

@@ -108,7 +108,7 @@ echo ""
 echo ">> Checking environment variables..."
 
 MACHINE="${MACHINE:-qemuarm64}"
-DISTRO="${DISTRO:-poky}"
+DISTRO="${DISTRO:-medtech}"
 echo "   MACHINE = $MACHINE"
 echo "   DISTRO  = $DISTRO"
 
