@@ -1,0 +1,13 @@
+# MedTech broker ACL: one account per service, single writer per topic.
+# Provisioned by medtech-mqtt-provision (one random password per user, per device).
+# Topic rules are matched per user; anything not listed is denied.
+
+user vitals-publisher
+topic write medtech/vitals/#
+
+user edge-analytics
+topic read medtech/vitals/latest
+topic write medtech/predictions/#
+
+user clinician-ui
+topic read medtech/#

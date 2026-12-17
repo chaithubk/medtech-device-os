@@ -11,6 +11,7 @@ pick one, and what stops the dev image reaching a release.
 | First-boot key wizard | Yes | No |
 | Extra tools | None | `mosquitto_sub` and `mosquitto_pub`, `systemd-analyze` |
 | Service watchdog (`WatchdogSec=30s`) | On: a hung publisher or edge service is restarted | Off, so a debugger or paused process is not killed |
+| MQTT broker | Per-service accounts, single-writer ACL | Same, plus a `dev` account with full access; `mosquitto_sub -t '#' -v` works as root with no flags |
 | Services, contracts, MQTT topics | Same | Same |
 | Released, SBOM, signed bundle | Yes | Never |
 

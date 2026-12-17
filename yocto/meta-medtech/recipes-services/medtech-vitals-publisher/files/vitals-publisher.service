@@ -1,7 +1,7 @@
 [Unit]
 Description=MedTech Vitals Publisher
 Wants=network-online.target mosquitto.service medtech-edge-analytics.service
-After=network-online.target mosquitto.service medtech-edge-analytics.service
+After=network-online.target mosquitto.service medtech-edge-analytics.service medtech-mqtt-provision.service
 
 [Service]
 Type=notify
@@ -10,6 +10,10 @@ NotifyAccess=main
 # pinging and systemd restarts it. Slow TCG boots get a long start timeout.
 WatchdogSec=30s
 TimeoutStartSec=120s
+# Broker account: password delivered as a systemd credential, never in the image.
+LoadCredential=mqtt-password:/var/lib/medtech/mqtt/vitals-publisher.pw
+Environment=MQTT_USERNAME=vitals-publisher
+Environment=MQTT_PASSWORD_FILE=%d/mqtt-password
 WorkingDirectory=/opt/medtech/vitals-publisher
 ExecStart=/usr/bin/python3 -m src
 Restart=on-failure

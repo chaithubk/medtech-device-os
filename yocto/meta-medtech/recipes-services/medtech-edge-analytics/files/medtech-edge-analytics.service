@@ -1,9 +1,13 @@
 [Unit]
 Description=MedTech Edge Analytics
 Wants=network-online.target
-After=network-online.target
+After=network-online.target medtech-mqtt-provision.service
 
 [Service]
+# Broker account: password delivered as a systemd credential, never in the image.
+LoadCredential=mqtt-password:/var/lib/medtech/mqtt/edge-analytics.pw
+Environment=MQTT_USERNAME=edge-analytics
+Environment=MQTT_PASSWORD_FILE=%d/mqtt-password
 WorkingDirectory=/opt/medtech/edge-analytics
 Type=notify
 NotifyAccess=main

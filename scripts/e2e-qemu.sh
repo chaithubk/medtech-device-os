@@ -186,7 +186,7 @@ QEMU_PID=$!
 # Stream systemd status lines so the CI log shows boot progress.
 tail -n +1 -F "$CONSOLE_LOG" 2>/dev/null > >(
   sed -u 's/\x1b\[[0-9;]*m//g' \
-    | grep --line-buffered -E '\[ *(OK|FAILED|DEPEND|TIME) *\]|Kernel panic' \
+    | grep --line-buffered -E '\[ *(OK|FAILED|DEPEND|TIME) *\]|Kernel panic|mqtt-provision' \
     | sed -u 's/^/[console] /'
 ) &
 TAIL_PID=$!

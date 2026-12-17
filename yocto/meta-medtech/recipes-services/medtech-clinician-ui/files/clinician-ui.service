@@ -1,12 +1,16 @@
 [Unit]
 Description=MedTech Clinician UI (web)
 Wants=network-online.target mosquitto.service medtech-edge-analytics.service
-After=network-online.target mosquitto.service medtech-edge-analytics.service
+After=network-online.target mosquitto.service medtech-edge-analytics.service medtech-mqtt-provision.service
 
 [Service]
 Type=simple
 Environment=MEDTECH_VITALS_SCHEMA=/usr/share/medtech/contracts/vitals/current.json
 EnvironmentFile=/etc/medtech/clinician-ui.env
+# Broker account: password delivered as a systemd credential, never in the image.
+LoadCredential=mqtt-password:/var/lib/medtech/mqtt/clinician-ui.pw
+Environment=MQTT_USERNAME=clinician-ui
+Environment=MQTT_PASSWORD_FILE=%d/mqtt-password
 WorkingDirectory=/opt/medtech/clinician-ui
 ExecStart=/usr/bin/python3 -m clinician_ui
 Restart=on-failure
