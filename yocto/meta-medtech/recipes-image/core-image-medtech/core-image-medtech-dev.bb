@@ -23,7 +23,7 @@ IMAGE_INSTALL:append = " ${MEDTECH_DEV_PKGS}"
 
 # sshd reads sshd_config.d in order and keeps the first value, so this drop-in
 # overrides the key-only policy in 10-medtech-dev.conf for this image only.
-ROOTFS_POSTPROCESS_COMMAND += "medtech_dev_sshd_open; "
+ROOTFS_POSTPROCESS_COMMAND += "medtech_dev_sshd_open; medtech_dev_no_watchdog; "
 medtech_dev_sshd_open() {
     install -d ${IMAGE_ROOTFS}${sysconfdir}/ssh/sshd_config.d
     cat > ${IMAGE_ROOTFS}${sysconfdir}/ssh/sshd_config.d/05-medtech-dev-image.conf << EOF
@@ -32,4 +32,13 @@ PermitRootLogin yes
 PasswordAuthentication yes
 PermitEmptyPasswords yes
 EOF
+}
+
+# A debugger or a paused process would trip WatchdogSec and get the service
+# killed mid-session, so the dev image turns the service watchdogs off.
+medtech_dev_no_watchdog() {
+    for u in vitals-publisher medtech-edge-analytics; do
+        install -d ${IMAGE_ROOTFS}${sysconfdir}/systemd/system/$u.service.d
+        printf '[Service]\nWatchdogSec=0\n' > ${IMAGE_ROOTFS}${sysconfdir}/systemd/system/$u.service.d/10-dev-no-watchdog.conf
+    done
 }

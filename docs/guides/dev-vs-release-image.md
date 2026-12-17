@@ -10,6 +10,7 @@ pick one, and what stops the dev image reaching a release.
 | SSH (QEMU host port 2222) | `medadmin` with your key, passwordless sudo | `ssh -p 2222 root@127.0.0.1`, no password |
 | First-boot key wizard | Yes | No |
 | Extra tools | None | `mosquitto_sub` and `mosquitto_pub`, `systemd-analyze` |
+| Service watchdog (`WatchdogSec=30s`) | On: a hung publisher or edge service is restarted | Off, so a debugger or paused process is not killed |
 | Services, contracts, MQTT topics | Same | Same |
 | Released, SBOM, signed bundle | Yes | Never |
 

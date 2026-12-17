@@ -12,6 +12,7 @@ SRC_URI = " \
     git://github.com/chaithubk/medtech-telemetry-contract.git;protocol=https;nobranch=1 \
     file://medtech-system.conf \
     file://medtech-contract-info \
+    file://medtech-watchdog.conf \
 "
 VITALS_CONTRACT_VERSION = "v2.2.0"
 VITALS_SCHEMA_FILE = "${VITALS_CONTRACT_VERSION}.json"
@@ -53,6 +54,9 @@ do_install() {
     install -d ${D}${sysconfdir}/tmpfiles.d
     install -m 0644 ${WORKDIR}/medtech-system.conf ${D}${sysconfdir}/tmpfiles.d/medtech-system.conf
     install -m 0755 ${WORKDIR}/medtech-contract-info ${D}${bindir}/medtech-contract-info
+
+    install -d ${D}${sysconfdir}/systemd/system.conf.d
+    install -m 0644 ${WORKDIR}/medtech-watchdog.conf ${D}${sysconfdir}/systemd/system.conf.d/10-medtech-watchdog.conf
 }
 
 FILES:${PN} = " \
@@ -61,4 +65,5 @@ FILES:${PN} = " \
     ${datadir}/medtech/contracts \
     ${bindir}/medtech-contract-info \
     ${sysconfdir}/tmpfiles.d/medtech-system.conf \
+    ${sysconfdir}/systemd/system.conf.d/10-medtech-watchdog.conf \
 "
