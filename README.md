@@ -1,5 +1,7 @@
 # MedTech Device OS
 
+> **Disclaimer.** Educational project for learning and practising systems engineering, built on public standards (IEC 60601-1-8, HL7 FHIR, MQTT, Yocto, PhysioNet 2019, Synthea) with synthetic data only. Not a clinical device.
+
 Yocto (scarthgap 5.0 LTS) image for the MedTech reference device. `core-image-medtech`
 runs the vitals publisher, edge analytics, clinician dashboard and a device-local
 Mosquitto broker under systemd. Target: QEMU arm64 today, i.MX8MP-EVK in Stage 2.
@@ -63,3 +65,7 @@ Layer revisions are pinned in [`yocto/layers.lock`](yocto/layers.lock). Details:
 | SSH and troubleshooting | [SSH provisioning](docs/guides/ssh-provisioning.md), [deployment troubleshooting](docs/guides/deployment-troubleshooting.md) |
 | Testing | [TESTING.md](TESTING.md) |
 | Everything else | [Documentation index](docs/index.md) |
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).
