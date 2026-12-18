@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(bash scripts/preflight-check.sh)",
+      "Bash(bash scripts/verify-release-package.sh:*)"
+    ]
+  }
+}
