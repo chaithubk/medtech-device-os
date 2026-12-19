@@ -3,10 +3,9 @@ name: CI
 # Pull requests and pushes to main. Required check: "CI Status", which always
 # reports and fails if any job below failed or was cancelled.
 #   Static checks  every run
-#   Recipe check   PRs that touch only recipe directories (changed PNs to do_package_qa)
-#   Image build    PRs touching conf, classes, image recipes, the E2E harness or the
-#                  image build definition, and the same on main: full image, SBOM,
-#                  bundle, QEMU smoke
+#   Image build    PRs and main touching anything under yocto/ (recipes, SRCREV pins,
+#                  contract pins, conf, classes), the E2E harness or the image build
+#                  definition: full image, SBOM, bundle, QEMU smoke
 # PRs restore the sstate cache read-only; only main writes it.
 on:
   pull_request:
@@ -37,10 +36,8 @@ jobs:
     runs-on: ubuntu-22.04
     outputs:
       skip_build: ${{ steps.check.outputs.skip_build }}
-      # none | recipes | image. PRs touching only recipe directories get the fast
-      # recipe tier; main, nightly and manual runs always build the full image.
+      # none | image. PRs run the same image build and QEMU smoke as main.
       build_mode: ${{ steps.check.outputs.build_mode }}
-      build_targets: ${{ steps.check.outputs.build_targets }}
       # true when a change touches the dev image or the access policy it overrides.
       dev_image: ${{ steps.check.outputs.dev_image }}
     steps:
@@ -94,17 +91,15 @@ jobs:
           echo "dev_image=$DEV_IMAGE" >> "$GITHUB_OUTPUT"
 
           if [[ "$SKIP_BUILD" == "true" ]]; then
-            BUILD_MODE=none; BUILD_TARGETS=""
+            BUILD_MODE=none
           elif [[ "${{ github.event_name }}" == "pull_request" ]]; then
             TIER="$(printf '%s\n' "$CHANGED" | bash scripts/ci-yocto-targets.sh)"
             BUILD_MODE="$(echo "$TIER" | sed -n 's/^mode=//p')"
-            BUILD_TARGETS="$(echo "$TIER" | sed -n 's/^targets=//p')"
           else
-            BUILD_MODE=image; BUILD_TARGETS=""
+            BUILD_MODE=image
           fi
           echo "build_mode=${BUILD_MODE}" >> "$GITHUB_OUTPUT"
-          echo "build_targets=${BUILD_TARGETS}" >> "$GITHUB_OUTPUT"
-          echo "Tier: build_mode=${BUILD_MODE} targets=${BUILD_TARGETS:-<image>}"
+          echo "Tier: build_mode=${BUILD_MODE}"
           echo "Build-affecting files (yocto/ only):"
           echo "Result: skip_build=$SKIP_BUILD (Yocto build: $([ "$SKIP_BUILD" == "false" ] && echo "YES" || echo "NO"))"
 
@@ -183,54 +178,6 @@ jobs:
           fi
           echo "Image package policy passed"
 
-  recipe-check:
-    name: Recipe check
-    needs:
-      - detect-changes
-      - static
-    if: needs.detect-changes.outputs.build_mode == 'recipes'
-    runs-on: ubuntu-22.04
-    timeout-minutes: 360
-    env:
-      BUILD_TARGETS: ${{ needs.detect-changes.outputs.build_targets }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Yocto setup (host tools, layers, build dir, sstate restore)
-        uses: ./.github/actions/yocto-setup
-        with:
-          # Match main's configuration so task hashes line up with the saved cache.
-          spdx_enabled: 'true'
-          vigiles_enabled: 'false'
-          buildhistory_enabled: 'false'
-
-      - name: Apply public-hardened SSH settings
-        run: |
-          {
-            echo 'MEDTECH_ADMIN_AUTHORIZED_KEY = ""'
-            echo 'MEDTECH_ADMIN_KEY_FILE = "/nonexistent/medtech-admin-key.pub"'
-          } >> yocto/build/conf/local.conf
-
-      - name: Build changed recipes through package QA
-        timeout-minutes: 300
-        run: |
-          cd yocto/build
-          source ../poky/oe-init-build-env . > /dev/null 2>&1
-          set -o pipefail
-          : > build.log
-          echo "=== Targets: ${BUILD_TARGETS} ===" | tee -a build.log
-          read -r -a targets <<< "${BUILD_TARGETS}"
-          bitbake -k "${targets[@]}" -c package_qa 2>&1 | tee -a build.log
-
-      - name: Build timing report
-        if: always()
-        run: |
-          bash scripts/ci-buildstats-report.sh yocto/build 25 | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Failure forensics
-        if: failure()
-        uses: ./.github/actions/yocto-failure-forensics
-
   image:
     name: Image build
     needs:
@@ -251,7 +198,6 @@ jobs:
     needs:
       - detect-changes
       - static
-      - recipe-check
       - image
     runs-on: ubuntu-22.04
     timeout-minutes: 2
