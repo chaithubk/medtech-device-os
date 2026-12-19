@@ -3,12 +3,12 @@ SUMMARY = "Publishes patient vital signs over MQTT"
 HOMEPAGE = "https://github.com/chaithubk/medtech-vitals-publisher"
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
-PV = "2.2.6"
+PV = "2.3.0"
 
 inherit systemd
 
-# v2.2.2 (matches medtech-platform docker-compose.yml)
-SRCREV = "e1212bdaedefb7454d87479dd5437a597cc9f921"
+# v2.3.0: contract v3.0.0, o2_sat capped at 100 (matches medtech-platform docker-compose.yml)
+SRCREV = "dce716fb6607f661ed1c8f61d3e3a85823d9b92d"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-vitals-publisher.git;protocol=https;branch=main \
     file://vitals-publisher.service \
