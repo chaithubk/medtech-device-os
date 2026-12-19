@@ -44,6 +44,15 @@ do_install() {
     printf "%s\n" "${VITALS_CONTRACT_VERSION}" > ${D}${datadir}/medtech/contracts/VITALS_CONTRACT_VERSION
     chmod 0644 ${D}${datadir}/medtech/contracts/VITALS_CONTRACT_VERSION
 
+    # Single contract pin for the whole image (vitals and predictions are one versioned
+    # unit). clinician-ui resolves its expected payload version from this file at runtime
+    # (/usr/share/medtech/contracts/contract-pin.json); without it the dashboard reports
+    # "Cannot resolve pinned contract version". Generated from the same tag and SRCREV as
+    # the schemas installed above so the two cannot disagree.
+    printf '{\n  "contract_repo": "chaithubk/medtech-telemetry-contract",\n  "tag": "%s",\n  "commit_sha": "%s"\n}\n' \
+        "${VITALS_CONTRACT_VERSION}" "${SRCREV}" > ${D}${datadir}/medtech/contracts/contract-pin.json
+    chmod 0644 ${D}${datadir}/medtech/contracts/contract-pin.json
+
     # Prediction contracts (medtech/predictions/sepsis and /status). Default
     # directory read by edge-analytics and clinician-ui.
     install -m 0644 ${S}/schemas/predictions/predictions.schema.json \
