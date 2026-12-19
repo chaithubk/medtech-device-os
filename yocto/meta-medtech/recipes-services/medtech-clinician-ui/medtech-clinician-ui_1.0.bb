@@ -3,12 +3,12 @@ SUMMARY = "Python service that renders patient vitals to a browser over Server-S
 HOMEPAGE = "https://github.com/chaithubk/medtech-clinician-ui"
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
-# v3.2.0: contract v3.0.0, drops out-of-range vitals (matches medtech-platform docker-compose.yml).
-PV = "3.2.0"
+# v3.3.0: ADR 0003 version rule, contract v3.0.1 (matches medtech-platform docker-compose.yml).
+PV = "3.3.0"
 
 inherit systemd allarch
 
-SRCREV = "abb195c5852fc0fb00b774493974801786de77f2"
+SRCREV = "baae4dd41817793960f651e92a3561f61fd0a7e9"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-clinician-ui.git;protocol=https;branch=main \
     file://clinician-ui.service \

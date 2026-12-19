@@ -2,20 +2,20 @@ DESCRIPTION = "MedTech System Base - installs layout, users and base dependencie
 SUMMARY = "MedTech system base package"
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
-PV = "3.0.0"
+PV = "3.0.1"
 
 inherit systemd
 
-# medtech-telemetry-contract v3.0.0 tag: inclusive minimum/maximum validity
-# limits on the vitals schema (ADR 0002); BREAKING vs 2.x.
-SRCREV = "fd8b2f97a2b60030fc3c53dcedeb1461acf0c615"
+# medtech-telemetry-contract v3.0.1 tag: schemas identical to v3.0.0 (validity limits,
+# ADR 0002); adds the consumer version helper from ADR 0003.
+SRCREV = "4517f2be478d166bf314d0f5555289ca8cc9b065"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-telemetry-contract.git;protocol=https;nobranch=1 \
     file://medtech-system.conf \
     file://medtech-contract-info \
     file://medtech-watchdog.conf \
 "
-VITALS_CONTRACT_VERSION = "v3.0.0"
+VITALS_CONTRACT_VERSION = "v3.0.1"
 VITALS_SCHEMA_FILE = "${VITALS_CONTRACT_VERSION}.json"
 
 # Runtime dependencies shared by all medtech services
