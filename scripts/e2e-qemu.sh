@@ -98,6 +98,7 @@ DTB="$(find "$WORK" -type f -name '*qemuarm64*.dtb' | sort | head -n 1)"
 [[ -n "$KERNEL" && -n "$ROOTFS" ]] || { find "$WORK" -type f | sort >&2; die "kernel or rootfs missing from bundle"; }
 log "Kernel: ${KERNEL#"$WORK"/}"
 log "Rootfs: ${ROOTFS#"$WORK"/}"
+T_UNPACK=$SECONDS
 
 # Identity of the rootfs under test, read from the image itself before it boots.
 debugfs -R "cat /etc/medtech-release" "$ROOTFS" > "$LOG_DIR/medtech-release.txt" 2>/dev/null || true
@@ -131,6 +132,26 @@ PY
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" && -f "$LOG_DIR/evidence.md" ]]; then
     cat "$LOG_DIR/evidence.md" >> "$GITHUB_STEP_SUMMARY"
   fi
+  write_timings
+}
+
+# Per-stage wall time for the job summary, so the cost of the smoke can be tuned.
+# Stages that did not run (boot timeout, skipped browser check) show n/a.
+write_timings() {
+  [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] || return 0
+  local t_unpack="${T_UNPACK:-n/a}" t_boot="${BOOT_S:-n/a}" t_smoke="${T_SMOKE:-n/a}" t_ui="${T_UI:-n/a}"
+  {
+    echo ""
+    echo "### E2E stage timings"
+    echo ""
+    echo "| Stage | Seconds |"
+    echo "|---|---:|"
+    echo "| Verify and unpack bundle | ${t_unpack} |"
+    echo "| QEMU boot to services started | ${t_boot} |"
+    echo "| MQTT and HTTP smoke checks | ${t_smoke} |"
+    echo "| Dashboard browser check | ${t_ui} |"
+    echo "| **Total e2e-qemu.sh** | **${SECONDS}** |"
+  } >> "$GITHUB_STEP_SUMMARY"
 }
 
 # 2. Vitals schema pinned by the image, not whatever the contract repo's main holds.
@@ -222,6 +243,7 @@ fi
 
 # 4. Service-level checks over MQTT and HTTP.
 set +e
+SMOKE_START=$SECONDS
 python3 "$REPO_ROOT/tests/e2e/qemu_smoke.py" \
   --mqtt-port "$MQTT_PORT" \
   --http-port "$HTTP_PORT" \
@@ -230,15 +252,18 @@ python3 "$REPO_ROOT/tests/e2e/qemu_smoke.py" \
   --timeout "$CHECK_TIMEOUT" \
   --report "$LOG_DIR/report.json"
 SMOKE_RC=$?
+T_SMOKE=$(( SECONDS - SMOKE_START ))
 
 # 5. What a clinician sees: render the dashboard in headless Chromium.
 UI_RESULT=skipped
 if [[ $SMOKE_RC -eq 0 && $BROWSER_CHECK -eq 1 ]]; then
+  UI_START=$SECONDS
   UI_RESULT=fail
   python3 "$REPO_ROOT/tests/e2e/ui_browser_check.py" \
     --url "http://127.0.0.1:${HTTP_PORT}/" \
     --screenshot "$LOG_DIR/dashboard.png" \
     --report "$LOG_DIR/ui-report.json" && UI_RESULT=pass
+  T_UI=$(( SECONDS - UI_START ))
 fi
 set -e
 

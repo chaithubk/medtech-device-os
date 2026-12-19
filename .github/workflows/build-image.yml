@@ -326,6 +326,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Mark job start
+        run: echo "T_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Install QEMU
         run: |
           sudo apt-get update -q
@@ -347,6 +350,9 @@ jobs:
           name: qemu-image-medtech
           path: artifacts
 
+      - name: Mark E2E start
+        run: echo "T_E2E=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Boot image and run smoke checks
         env:
           E2E_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -355,6 +361,21 @@ jobs:
             --bundle "artifacts/${CI_BUILD_IMAGE}-qemuarm64-bundle.tar.gz" \
             --sums artifacts/SHA256SUMS \
             --log-dir e2e-logs
+
+      - name: Smoke stage timings
+        if: always()
+        run: |
+          now=$(date +%s)
+          {
+            echo ""
+            echo "### QEMU smoke job timings"
+            echo ""
+            echo "| Stage | Seconds |"
+            echo "|---|---:|"
+            echo "| Install QEMU, Python and Chromium, download image | $(( ${T_E2E:-$now} - ${T_START:-$now} )) |"
+            echo "| Boot and E2E (scripts/e2e-qemu.sh) | $(( now - ${T_E2E:-$now} )) |"
+            echo "| **Total after checkout** | **$(( now - ${T_START:-$now} ))** |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # evidence.png / evidence.html: image identity, component versions, every
       # check and its result, and the dashboard as rendered. Kept as long as the image.

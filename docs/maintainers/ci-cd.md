@@ -13,7 +13,6 @@ How device-os is built, verified and released on GitHub-hosted runners. All jobs
 
 ```
 PR / push main ──► ci.yml ──► Detect changes ─┬─► Static checks
-                                              ├─► Recipe check   (recipe-only PRs)
                                               └─► Image build ──► build-image.yml
                                                                     ├─ Image build (bitbake, SBOM, bundle)
                                                                     └─ QEMU smoke  (boot + E2E + evidence)
@@ -27,8 +26,7 @@ release.yml ─► Plan ─► build-image.yml (read-only cache) ─► Publish 
 |---|---|---|
 | Detect changes | always | Picks the tier from the changed paths (`scripts/ci-yocto-targets.sh`) |
 | Static checks | always | actionlint, reusable-workflow permission ceilings, `layers.lock` format, `bash -n` on `scripts/`, service units stay sandboxed (`scripts/check-unit-security.sh`: `systemd-analyze security` exposure at most 2.0), E2E harness compiles, no dev/SDK/Vulkan/Wayland/X11 packages in image recipes |
-| Recipe check | PRs touching only recipe files (`.bb`, `.bbappend`) under `yocto/meta-medtech/recipes-*/<dir>/` | Changed recipes build through `do_package_qa` |
-| Image build | changes to conf, classes, image recipes, files a recipe installs (`recipes-*/<dir>/files/`: units, env, broker and sshd config), the E2E harness, or the image build definition (`build-image.yml`, `yocto-*` and `package-verify-bundle` actions), on PRs and on `main` | Everything in `build-image.yml` |
+| Image build | any non-Markdown change under `yocto/` (recipes, `SRCREV`/`PV` and contract pins, files a recipe installs, conf, classes), the E2E harness, or the image build definition (`build-image.yml`, `yocto-*` and `package-verify-bundle` actions), on PRs and on `main` | Everything in `build-image.yml`, including the QEMU smoke. PRs restore the sstate cache read-only, so a recipe-only change rebuilds little. Stage timings are in the job summaries (runner phases, E2E stages, smoke job) |
 | CI Status | always | Fails if any job above failed or was cancelled. This is the one required check |
 
 Superseded PR runs are cancelled. Builds on `main` always finish so the cache is saved.
