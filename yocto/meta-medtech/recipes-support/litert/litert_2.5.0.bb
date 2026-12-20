@@ -105,6 +105,16 @@ LITERT_DEPS = "${WORKDIR}/litert-deps"
 TF_HEADERS_DIR = "${WORKDIR}/tensorflow-headers"
 OECMAKE_SOURCEPATH = "${S}/tflite"
 
+# The bundled sources sit outside ${S} and ${B}, which the default
+# DEBUG_PREFIX_MAP covers, so abseil's __FILE__ strings kept build paths
+# (do_package_qa buildpaths). Map them to the debug source dir as well.
+DEBUG_PREFIX_MAP:append = " \
+    -fmacro-prefix-map=${LITERT_DEPS}=${TARGET_DBGSRC_DIR}/litert-deps \
+    -fdebug-prefix-map=${LITERT_DEPS}=${TARGET_DBGSRC_DIR}/litert-deps \
+    -fmacro-prefix-map=${TF_HEADERS_DIR}=${TARGET_DBGSRC_DIR}/tensorflow-headers \
+    -fdebug-prefix-map=${TF_HEADERS_DIR}=${TARGET_DBGSRC_DIR}/tensorflow-headers \
+"
+
 inherit cmake python3native python3-dir
 
 # No target abseil-cpp or flatbuffers: LiteRT builds its own pinned copies, and
