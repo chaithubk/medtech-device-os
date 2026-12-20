@@ -8,6 +8,7 @@
 | **Date** | 2026-05-13 |
 | **Deciders** | MedTech R&D, Systems Architect, Hardware Lead |
 | **Affected Repos** | `medtech-device-os` |
+| **Amended** | 2026-12-20: the on-device inference runtime is LiteRT ([ADR-007](ADR-007-litert-device-runtime.md)) |
 
 ---
 
@@ -35,7 +36,7 @@ Use QEMU's `virt` machine with ARM64 CPU emulation as the primary CI and early v
 
 **QEMU ARM64 emulation (Option B) is selected for the initial validation phase.**
 
-The Yocto image is built for `MACHINE = "qemuarm64"`, and CI validation runs boot and service integration tests using `runqemu`. All core software functionality — service startup, MQTT communication, TFLite inference, systemd unit management, read-only rootfs — is validated in QEMU before any physical hardware is required.
+The Yocto image is built for `MACHINE = "qemuarm64"`, and CI validation runs boot and service integration tests using `runqemu`. All core software functionality — service startup, MQTT communication, LiteRT inference, systemd unit management, read-only rootfs — is validated in QEMU before any physical hardware is required.
 
 The transition to NXP i.MX8MP hardware is explicitly planned for a subsequent program phase and is tracked as a milestone in the device OS roadmap.
 
@@ -45,7 +46,7 @@ The transition to NXP i.MX8MP hardware is explicitly planned for a subsequent pr
 
 ### 1. De-Risk the Software Stack Before Hardware Commitment
 
-Physical NXP i.MX8MP development boards have a lead time of 8–16 weeks. More importantly, physical hardware introduces a second variable — board bring-up, BSP driver stability, hardware defects — on top of the software stack complexity. Attempting to debug a TFLite inference latency regression on hardware while simultaneously troubleshooting a UART driver issue is a productivity and schedule risk.
+Physical NXP i.MX8MP development boards have a lead time of 8–16 weeks. More importantly, physical hardware introduces a second variable — board bring-up, BSP driver stability, hardware defects — on top of the software stack complexity. Attempting to debug a LiteRT inference latency regression on hardware while simultaneously troubleshooting a UART driver issue is a productivity and schedule risk.
 
 QEMU allows the software team to develop, test, and validate the full application stack — vitals publisher, edge analytics, clinician UI, systemd units, read-only rootfs — completely independently of hardware availability and BSP maturity.
 
@@ -62,7 +63,7 @@ QEMU provides a **GitHub Actions-compatible, ephemeral, reproducible emulation e
 
 QEMU ARM64 emulates the ARMv8-A instruction set, which is the same ISA as the NXP i.MX8MP Cortex-A53 cores. This means:
 - Compiled ARM64 binaries run identically in QEMU and on hardware
-- TFLite inference produces identical numerical outputs
+- LiteRT inference produces identical numerical outputs
 - Yocto image configuration (rootfs layout, systemd unit behavior, read-only enforcement) is validated correctly
 - The only gap is hardware-specific peripherals (MIPI-DSI display, I2C sensors, NPU) — none of which are in scope for the current validation phase
 
@@ -100,7 +101,7 @@ QEMU-based design verification evidence is:
 ### Negative
 
 - QEMU does not emulate NXP i.MX8MP-specific peripherals (I2C, MIPI-DSI, CAN bus, NPU)
-- QEMU ARM64 CPU performance is approximately 5–10× slower than physical Cortex-A53 — TFLite latency benchmarks on QEMU are not representative of production hardware performance
+- QEMU ARM64 CPU performance is approximately 5–10× slower than physical Cortex-A53 — LiteRT latency benchmarks on QEMU are not representative of production hardware performance
 - Real-world memory and storage throughput characteristics differ from physical eMMC/LPDDR4
 
 ### Neutral
@@ -117,10 +118,10 @@ QEMU-based design verification evidence is:
 | Yocto image boot | ✅ | ✅ |
 | systemd service startup | ✅ | ✅ |
 | MQTT broker + publisher | ✅ | ✅ |
-| TFLite inference (correctness) | ✅ | ✅ |
+| LiteRT inference (correctness) | ✅ | ✅ |
 | Read-only rootfs enforcement | ✅ | ✅ |
 | SBOM generation | ✅ | ✅ |
-| TFLite inference latency (< 100 ms) | ⚠️ (QEMU is slower; not representative) | ✅ (required for IEC 60601-1-8 compliance) |
+| LiteRT inference latency (< 100 ms) | ⚠️ (QEMU is slower; not representative) | ✅ (required for IEC 60601-1-8 compliance) |
 | NPU delegate acceleration | ❌ | ✅ (future phase) |
 | Display / MIPI-DSI | ❌ | ✅ (future phase) |
 | I2C hardware sensor input | ❌ | ✅ (future phase) |
@@ -133,7 +134,7 @@ QEMU-based design verification evidence is:
 |---|---|
 | Physical NXP EVK from day one | Hardware procurement lead time; BSP maturity risk; CI scalability cost; hardware failure disrupts development |
 | Raspberry Pi 4 (ARM64) as proxy hardware | Different SoC; no NXP BSP; inference latency numbers not transferable to i.MX8MP; creates false confidence in hardware-specific behavior |
-| x86_64 Docker simulation only | Does not validate ARM64 instruction set compatibility; SIMD/NEON TFLite paths untested; not valid design verification evidence for ARM64 device |
+| x86_64 Docker simulation only | Does not validate ARM64 instruction set compatibility; SIMD/NEON LiteRT paths untested; not valid design verification evidence for ARM64 device |
 | Cross-compilation testing only (no emulation) | Does not validate runtime behavior; systemd unit management, rootfs layout, and service communication cannot be tested without a running OS |
 
 ---

@@ -37,7 +37,7 @@ SRC_URI = " \
     git://github.com/pytorch/cpuinfo.git;protocol=https;nobranch=1;name=cpuinfo;destsuffix=litert-deps/cpuinfo \
     git://github.com/jax-ml/ml_dtypes.git;protocol=https;nobranch=1;name=mldtypes;destsuffix=litert-deps/ml_dtypes \
     git://github.com/google/ruy.git;protocol=https;nobranch=1;name=ruy;destsuffix=litert-deps/ruy \
-    https://storage.googleapis.com/mirror.tensorflow.org/github.com/petewarden/OouraFFT/archive/v1.0.tar.gz;name=fft2d;downloadfilename=oourafft-v1.0.tar.gz;subdir=litert-deps \
+    git://github.com/petewarden/OouraFFT.git;protocol=https;nobranch=1;name=fft2d;destsuffix=litert-deps/OouraFFT \
     ${TF_HEADERS_URL}/third_party/fft2d/fft.h;name=tfh-fft;downloadfilename=tensorflow-${TF_HEADERS_TAG}-fft-fft.h;subdir=tf-headers-dl \
     ${TF_HEADERS_URL}/third_party/fft2d/fft2d.h;name=tfh-fft2d;downloadfilename=tensorflow-${TF_HEADERS_TAG}-fft2d-fft2d.h;subdir=tf-headers-dl \
     ${TF_HEADERS_URL}/third_party/xla/xla/tsl/framework/convolution/eigen_convolution_helpers.h;name=tfh-convhelpers;downloadfilename=tensorflow-${TF_HEADERS_TAG}-convhelpers-eigen_convolution_helpers.h;subdir=tf-headers-dl \
@@ -67,7 +67,10 @@ SRCREV_gemmlowp = "16e8662c34917be0065110bfcd9cc27d30f52fdf"
 SRCREV_cpuinfo = "783a616b2197d7e48d6507210d1d0009fbf1f590"
 SRCREV_mldtypes = "00d98cd92ade342fef589c0470379abb27baebe9"
 SRCREV_ruy = "2af88863614a8298689cc52b1a47b3fcad7be835"
-SRC_URI[fft2d.sha256sum] = "5f4dabc2ae21e1f537425d58a49cdca1c49ea11db0d6271e2a4b27e9697548eb"
+# fft2d.cmake pins the v1.0 archive of petewarden/OouraFFT (sha256 5f4dabc2...).
+# Fetched by git at the commit tag v1.0 points to: the tree is identical to that
+# archive, and GitHub archives are not byte-stable (insane.bbclass src-uri-bad).
+SRCREV_fft2d = "c6fd2dd6d21397baa6653139d31d84540d5449a2"
 SRC_URI[tfh-fft.sha256sum] = "2db045d17dfd4b4fa5201e86a1653f0c0b7741e14c927f0c426007127109e825"
 SRC_URI[tfh-fft2d.sha256sum] = "b24c63e77d5daf3affd7386085c41c046f3ad0c8dcab56a621fd8e84a5af5c1a"
 SRC_URI[tfh-convhelpers.sha256sum] = "3fd52ebb0f14b9c4f3b3e225d1e7b29c712c3046d34e07936bfec0e0c1f41152"
@@ -102,6 +105,16 @@ LITERT_DEPS = "${WORKDIR}/litert-deps"
 TF_HEADERS_DIR = "${WORKDIR}/tensorflow-headers"
 OECMAKE_SOURCEPATH = "${S}/tflite"
 
+# The bundled sources sit outside ${S} and ${B}, which the default
+# DEBUG_PREFIX_MAP covers, so abseil's __FILE__ strings kept build paths
+# (do_package_qa buildpaths). Map them to the debug source dir as well.
+DEBUG_PREFIX_MAP:append = " \
+    -fmacro-prefix-map=${LITERT_DEPS}=${TARGET_DBGSRC_DIR}/litert-deps \
+    -fdebug-prefix-map=${LITERT_DEPS}=${TARGET_DBGSRC_DIR}/litert-deps \
+    -fmacro-prefix-map=${TF_HEADERS_DIR}=${TARGET_DBGSRC_DIR}/tensorflow-headers \
+    -fdebug-prefix-map=${TF_HEADERS_DIR}=${TARGET_DBGSRC_DIR}/tensorflow-headers \
+"
+
 inherit cmake python3native python3-dir
 
 # No target abseil-cpp or flatbuffers: LiteRT builds its own pinned copies, and
@@ -134,7 +147,7 @@ EXTRA_OECMAKE = " \
     -DFETCHCONTENT_SOURCE_DIR_ABSEIL-CPP=${LITERT_DEPS}/abseil-cpp \
     -DFETCHCONTENT_SOURCE_DIR_EIGEN=${LITERT_DEPS}/eigen \
     -DFETCHCONTENT_SOURCE_DIR_FARMHASH=${LITERT_DEPS}/farmhash \
-    -DFETCHCONTENT_SOURCE_DIR_FFT2D=${LITERT_DEPS}/OouraFFT-1.0 \
+    -DFETCHCONTENT_SOURCE_DIR_FFT2D=${LITERT_DEPS}/OouraFFT \
     -DFETCHCONTENT_SOURCE_DIR_FLATBUFFERS=${LITERT_DEPS}/flatbuffers \
     -DFETCHCONTENT_SOURCE_DIR_GEMMLOWP=${LITERT_DEPS}/gemmlowp \
     -DFETCHCONTENT_SOURCE_DIR_CPUINFO=${LITERT_DEPS}/cpuinfo \

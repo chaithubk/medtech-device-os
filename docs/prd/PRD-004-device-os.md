@@ -191,7 +191,7 @@ A GitHub Actions workflow MUST detect when a consumer service repo releases a ne
 |---|---|---|
 | Telemetry Contract | `medtech-telemetry-contract` | Schema installed to rootfs; pin tracked in `contract-pin.json` |
 | Vitals Publisher | `medtech-vitals-publisher` | Service binary + env deployed as systemd unit |
-| Edge Analytics | `medtech-edge-analytics` | Service binary + TFLite model + env deployed as systemd unit |
+| Edge Analytics | `medtech-edge-analytics` | Service binary + LiteRT model (`.tflite`) + env deployed as systemd unit |
 | Clinician UI | `medtech-clinician-ui` | Service binary deployed as systemd unit |
 
 ---

@@ -55,6 +55,14 @@ the PyPI wheel. Delete the TensorFlow 2.14 recipe in the same change.
   The upstream CMake pip flow at v2.5.0 misses both, and installs the module
   under the wrong file name; the recipe installs it as
   `_pywrap_litert_interpreter_wrapper.so`, the name the pybind11 module declares.
+- Fetch hygiene: every source is a git checkout at a pinned `SRCREV` or a file with a
+  sha256; no GitHub archive tarballs (OouraFFT is fetched by git at its `v1.0` tag,
+  whose tree is identical to the archive `fft2d.cmake` pins). The bundled sources sit
+  outside `${S}`/`${B}`, so the recipe extends `DEBUG_PREFIX_MAP` to keep build paths
+  out of the binaries. `do_recipe_qa` and `do_package_qa` report nothing for `litert`.
+- Both patches are permanent for this configuration: 0001 for as long as the device
+  builds with CMake (upstream applies the same rewrite only in its Bazel wheel build),
+  0002 for as long as XNNPACK stays off. Re-check both on each LiteRT bump.
 - Guard: `scripts/verify-release-package.sh` fails a release bundle that lacks
   `python3-ai-edge-litert` or contains any TensorFlow package.
 
@@ -105,9 +113,10 @@ GitHub issues and the CVE feeds for `litert` and `tensorflow-lite` at each versi
 - Hosts versus device: the PyPI wheel applies XNNPACK by default; the device build
   does not (XNNPACK was off in the 2.14 recipe too). On the same 2,000 random inputs
   the wheel's default path differed from its builtin kernels on 38 outputs, by up to
-  14 int8 steps. This difference predates the change; edge-analytics parity tests
-  should pin the builtin resolver, or the device should enable XNNPACK, so CI scores
-  the way the device does. Tracked as a follow-up.
+  14 int8 steps. The device keeps the builtin kernels: XNNPACK would add four more
+  SOUP sources (XNNPACK, pthreadpool, FP16, FXdiv) and change device numerics. Host
+  parity tests in edge-analytics must therefore use
+  `OpResolverType.BUILTIN_WITHOUT_DEFAULT_DELEGATES` to score the way the device does.
 - `scripts/verify-release-package.sh` enforces the package set on every release bundle.
 
 ## Consequences
@@ -115,9 +124,10 @@ GitHub issues and the CVE feeds for `litert` and `tensorflow-lite` at each versi
 - The edge-analytics revision pinned in the image must import `ai_edge_litert`. Edge
   releases up to v2.6.1 import only `tflite_runtime`, so this change pins edge v2.7.0
   (edge #61 and #63) in the same PR.
-- Once a device-os release ships LiteRT, edge can drop its `tflite_runtime` fallback.
-- First build of the recipe is a cold compile of roughly the same size as the 2.14
-  build; `main` warms the sstate cache afterwards (ADR-006).
+- The device no longer provides `tflite_runtime`; that import path in edge-analytics
+  is dead on the device and is removed there.
+- The first build of the recipe is a cold compile (`do_compile` 10m30s on the CI
+  runner, PR #95); `main` warms the sstate cache afterwards (ADR-006).
 - LiteRT 2.x drops the legacy hardware delegates, including NXP's VX delegate. The
   i.MX8MP NPU path (NXP eIQ TFLite + VX delegate, or a LiteRT NPU accelerator if NXP
   ships one) is decided with the hardware and recorded as a separate SOUP decision.

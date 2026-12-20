@@ -113,12 +113,18 @@ Topic: medtech/predictions/sepsis
 Edge Analytics ──publish──→ Mosquitto Broker ──subscribe──→ Clinician UI
   (LiteRT inference)           (port 1883)                   (web, :8080)
 
-Payload example:
+Payload example (medtech-telemetry-contract examples/predictions/predictions.example.json):
 {
-  "risk": 0.12,
-  "alert": false,
-  "model_version": "2.14.0",
-  "timestamp": "2024-01-15T10:30:02Z"
+  "version": "2.2.0",
+  "patient_id": "patient-001",
+  "timestamp_ms": 1746376801250,
+  "risk_score": 78.42,
+  "risk_level": "HIGH",
+  "confidence": 0.7842,
+  "features_used": 20,
+  "model_latency_ms": 1.87,
+  "vitals_version": "2.1.1",
+  "vitals_timestamp": 1746376800000
 }
 ```
 
