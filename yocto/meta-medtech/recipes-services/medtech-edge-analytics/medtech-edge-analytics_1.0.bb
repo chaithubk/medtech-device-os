@@ -15,14 +15,14 @@ SRC_URI = " \
 
 S = "${WORKDIR}/git"
 
-# Now satisfied by the RPROVIDES in the tensorflow-lite recipe
+# python3-ai-edge-litert: LiteRT interpreter from recipes-support/litert (ADR-007)
 RDEPENDS:${PN} = " \
     python3-core \
     python3-fastjsonschema \
     python3-numpy \
     python3-paho-mqtt \
     python3-pyyaml \
-    python3-tensorflow-lite \
+    python3-ai-edge-litert \
     medtech-system \
 "
 

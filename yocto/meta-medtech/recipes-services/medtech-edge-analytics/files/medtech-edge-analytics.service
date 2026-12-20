@@ -29,7 +29,7 @@ DynamicUser=yes
 # The broker is on-device (mosquitto listens on 127.0.0.1): no other network.
 IPAddressDeny=any
 IPAddressAllow=localhost
-# TFLite/XNNPACK may allocate executable memory, so MemoryDenyWriteExecute stays off.
+# LiteRT may allocate executable memory (XNNPACK if enabled), so MemoryDenyWriteExecute stays off.
 # Sandbox (systemd.exec). Keep in step with the other MedTech units; the
 # systemd-analyze security gate in CI fails if a unit drifts above its threshold.
 NoNewPrivileges=yes
@@ -45,7 +45,7 @@ ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
-# Hide other processes. ProcSubset=pid is not set: TFLite (cpuinfo) reads /proc/cpuinfo.
+# Hide other processes. ProcSubset=pid is not set: LiteRT (cpuinfo) reads /proc/cpuinfo.
 ProtectProc=invisible
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 RestrictNamespaces=yes
