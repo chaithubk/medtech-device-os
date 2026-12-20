@@ -114,6 +114,19 @@ if [[ -n "$DEV_LEAKS" ]]; then
   exit 1
 fi
 
+# ML runtime is LiteRT only (docs/adr/ADR-007-litert-device-runtime.md).
+ROOTFS_PKGS="$(tar -xzOf "$ARCHIVE_PATH" "$ROOTFS_MANIFEST")"
+if ! grep -Eq '^python3-ai-edge-litert ' <<< "$ROOTFS_PKGS"; then
+  echo "Error: release rootfs does not contain the LiteRT runtime (python3-ai-edge-litert)." >&2
+  exit 1
+fi
+TF_LEAKS="$(grep -E '^(tensorflow-lite|python3-tensorflow-lite|python3-tensorflow|tensorflow) ' <<< "$ROOTFS_PKGS" || true)"
+if [[ -n "$TF_LEAKS" ]]; then
+  echo "Error: release rootfs contains TensorFlow packages; LiteRT replaces them (ADR-007):" >&2
+  echo "$TF_LEAKS" | sed 's#^#  #' >&2
+  exit 1
+fi
+
 echo "=== Release bundle verification passed ==="
 echo "Archive: $ARCHIVE_PATH"
 echo "Contents summary:"
