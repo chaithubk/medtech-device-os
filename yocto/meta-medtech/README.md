@@ -142,8 +142,8 @@ by the vitals publisher.
 LiteRT 2.5.0 (the successor to TensorFlow Lite), built from the `tflite/` CMake
 tree of `google-ai-edge/LiteRT` with every third-party source in `SRC_URI`.
 Ships `libtensorflow-lite.so` and the `ai_edge_litert.interpreter` Python module
-(`python3-ai-edge-litert`) used by edge analytics. Why LiteRT and not TFLite 2.14
-or the PyPI wheel: [ADR-007](../../docs/adr/ADR-007-litert-device-runtime.md).
+(`python3-ai-edge-litert`) used by edge analytics. Rationale, patches and SOUP
+record: [ADR-007](../../docs/adr/ADR-007-litert-device-runtime.md).
 
 ---
 
