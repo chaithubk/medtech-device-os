@@ -1,0 +1,57 @@
+From: chaithubk <chaithubkts@gmail.com>
+Subject: [PATCH] python: build the interpreter wrapper without xnnpack
+
+interpreter_wrapper.cc calls TfLiteXNNPackDelegateOptionsDefault() and
+TfLiteXNNPackDelegateCreate() unconditionally, for the opt-in
+experimental_default_delegate_latest_features path. With
+TFLITE_ENABLE_XNNPACK=OFF the delegate is not built, so the wrapper links
+but fails at import with "undefined symbol:
+TfLiteXNNPackDelegateOptionsDefault". Guard the delegate code with
+TFLITE_KERNEL_USE_XNNPACK, which the CMake build defines only when
+XNNPACK is on. Without XNNPACK the opt-in flag is a no-op.
+
+Upstream-Status: Pending
+Signed-off-by: chaithubk <chaithubkts@gmail.com>
+---
+diff --git a/tflite/python/interpreter_wrapper/interpreter_wrapper.cc b/tflite/python/interpreter_wrapper/interpreter_wrapper.cc
+index f7603b5..0e706c4 100644
+--- a/tflite/python/interpreter_wrapper/interpreter_wrapper.cc
++++ b/tflite/python/interpreter_wrapper/interpreter_wrapper.cc
+@@ -34,7 +34,9 @@ limitations under the License.
+ #include "tflite/core/interpreter.h"
+ #include "tflite/core/kernels/register.h"
+ #include "tflite/core/model.h"
++#ifdef TFLITE_KERNEL_USE_XNNPACK
+ #include "tflite/delegates/xnnpack/xnnpack_delegate.h"
++#endif  // TFLITE_KERNEL_USE_XNNPACK
+ #include "tflite/kernels/internal/compatibility.h"
+ #include "tflite/kernels/register_ref.h"
+ #include "tflite/mutable_op_resolver.h"
+@@ -99,6 +101,7 @@ std::unique_ptr<Interpreter> CreateInterpreter(
+   ::tflite::python::ImportNumpy();
+ 
+   TfLiteDelegate* xnnpack_delegate = nullptr;
++#ifdef TFLITE_KERNEL_USE_XNNPACK
+   if (default_delegate_latest_features) {
+     auto opts = TfLiteXNNPackDelegateOptionsDefault();
+     opts.flags |= TFLITE_XNNPACK_DELEGATE_FLAG_ENABLE_LATEST_OPERATORS;
+@@ -106,6 +109,7 @@ std::unique_ptr<Interpreter> CreateInterpreter(
+     opts.num_threads = num_threads;
+     xnnpack_delegate = TfLiteXNNPackDelegateCreate(&opts);
+   }
++#endif  // TFLITE_KERNEL_USE_XNNPACK
+   std::unique_ptr<Interpreter> interpreter;
+   InterpreterOptions options;
+   options.SetPreserveAllTensors(preserve_all_tensors);
+@@ -114,9 +118,11 @@ std::unique_ptr<Interpreter> CreateInterpreter(
+   options.SetDisableDelegateNodeFusion(disable_delegate_node_fusion);
+   options.SetForceDelegateNodeProfiling(force_delegate_node_profiling);
+   InterpreterBuilder builder(*model, resolver, &options);
++#ifdef TFLITE_KERNEL_USE_XNNPACK
+   if (default_delegate_latest_features) {
+     builder.AddDelegate(xnnpack_delegate);
+   }
++#endif  // TFLITE_KERNEL_USE_XNNPACK
+   builder.SetNumThreads(num_threads);
+   if (builder(&interpreter) != kTfLiteOk) {
+     return nullptr;

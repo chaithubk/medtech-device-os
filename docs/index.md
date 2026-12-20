@@ -71,6 +71,7 @@ Use [readme.md](readme.md) for the quick entry page.
 | [ADR-004](adr/ADR-004-qemu-arm64-validation.md) | QEMU arm64 as the Stage 1 validation target |
 | [ADR-005](adr/ADR-005-spdx-sbom.md) | SPDX 2.2 for the SBOM |
 | [ADR-006](adr/ADR-006-cicd-release-pipeline.md) | CI/CD and release pipeline on free GitHub-hosted runners |
+| [ADR-007](adr/ADR-007-litert-device-runtime.md) | LiteRT 2.5.0 from source replaces the TFLite 2.14 recipe |
 
 ### Learnings
 

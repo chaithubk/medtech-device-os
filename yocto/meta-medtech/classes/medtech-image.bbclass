@@ -42,9 +42,9 @@ MEDTECH_MQTT_PKGS = " \
     python3-paho-mqtt \
 "
 
-# ML runtime only
+# ML runtime only: LiteRT (ADR-007). No TensorFlow package ships in the image.
 MEDTECH_ML_PKGS = " \
-    tensorflow-lite \
+    python3-ai-edge-litert \
 "
 
 # MedTech services

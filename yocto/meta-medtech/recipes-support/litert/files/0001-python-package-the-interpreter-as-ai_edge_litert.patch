@@ -1,0 +1,57 @@
+From: chaithubk <chaithubkts@gmail.com>
+Subject: [PATCH] python: package the interpreter as ai_edge_litert
+
+The CMake pip flow (tflite/tools/pip_package/build_pip_package_with_cmake.sh)
+still packages the interpreter as tflite_runtime. The ai_edge_litert wheels on
+PyPI (Bazel build) ship the same two files with these imports instead. Apply
+the same rewrite so the device exposes ai_edge_litert.interpreter, the import
+edge-analytics uses on hosts and CI. Verified byte-identical to
+ai_edge_litert/{interpreter,metrics_portable}.py in the 2.5.0 wheel.
+
+Upstream-Status: Inappropriate [packaging: upstream generates this in the Bazel wheel build]
+Signed-off-by: chaithubk <chaithubkts@gmail.com>
+---
+diff --git a/tflite/python/interpreter.py b/tflite/python/interpreter.py
+index 2316670..10d80e3 100644
+--- a/tflite/python/interpreter.py
++++ b/tflite/python/interpreter.py
+@@ -24,15 +24,15 @@ import numpy as np
+ 
+ # pylint: disable=g-import-not-at-top
+ if not os.path.splitext(__file__)[0].endswith(
+-    os.path.join('tflite_runtime', 'interpreter')):
++    os.path.join('ai_edge_litert', 'interpreter')):
+   # This file is part of tensorflow package.
+   from tflite.python.interpreter_wrapper import _pywrap_litert_interpreter_wrapper as _interpreter_wrapper
+   from tflite.python.metrics import metrics
+   from tensorflow.python.util.tf_export import tf_export as _tf_export
+ else:
+-  # This file is part of tflite_runtime package.
+-  from tflite_runtime import _pywrap_litert_interpreter_wrapper as _interpreter_wrapper
+-  from tflite_runtime import metrics_portable as metrics
++  # This file is part of ai_edge_litert package.
++  from ai_edge_litert import _pywrap_litert_interpreter_wrapper as _interpreter_wrapper
++  from ai_edge_litert import metrics_portable as metrics
+ 
+   def _tf_export(*x, **kwargs):
+     del x, kwargs
+diff --git a/tflite/python/metrics/metrics_portable.py b/tflite/python/metrics/metrics_portable.py
+index 25ac7d8..60134dd 100644
+--- a/tflite/python/metrics/metrics_portable.py
++++ b/tflite/python/metrics/metrics_portable.py
+@@ -18,12 +18,12 @@ from typing import Optional, Text
+ 
+ # pylint: disable=g-import-not-at-top
+ if not os.path.splitext(__file__)[0].endswith(
+-    os.path.join('tflite_runtime', 'metrics_portable')):
++    os.path.join('ai_edge_litert', 'metrics_portable')):
+   # This file is part of tensorflow package.
+   from tflite.python.metrics import metrics_interface  # type: ignore
+ else:
+-  # This file is part of tflite_runtime package.
+-  from tflite_runtime import metrics_interface  # type: ignore
++  # This file is part of ai_edge_litert package.
++  from ai_edge_litert import metrics_interface  # type: ignore
+ # pylint: enable=g-import-not-at-top
+ 
+ 

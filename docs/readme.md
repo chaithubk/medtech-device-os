@@ -33,6 +33,7 @@ For the complete file-by-file index, see [index.md](index.md).
 - [Release Process](maintainers/release-process.md)
 - [SBOM Strategy](guides/sbom-strategy.md)
 - [ADR-006 CI/CD and Release Pipeline](adr/ADR-006-cicd-release-pipeline.md)
+- [ADR-007 LiteRT Device Runtime](adr/ADR-007-litert-device-runtime.md)
 - [Releasing](../RELEASING.md)
 
 ## Documentation Standards
