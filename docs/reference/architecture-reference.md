@@ -60,7 +60,7 @@ lifecycle.
 │  │                                                      │   │
 │  │  ┌─────────────────┐   ┌──────────────────────────┐  │   │
 │  │  │ Vitals Publisher│   │    Edge Analytics        │  │   │
-│  │  │   (Python 3)    │   │  (TensorFlow Lite 2.14)  │  │   │
+│  │  │   (Python 3)    │   │  (LiteRT 2.5)            │  │   │
 │  │  │ Publishes every │   │  Sepsis risk scoring     │  │   │
 │  │  │ 10 seconds      │   │  (ML inference)          │  │   │
 │  │  └────────┬────────┘   └───────────┬──────────────┘  │   │
@@ -95,7 +95,7 @@ lifecycle.
 Topic: medtech/vitals/latest
 ────────────────────────────
 Vitals Publisher ──publish──→ Mosquitto Broker ──subscribe──→ Edge Analytics
-   (Python 3)                   (port 1883)                   (TFLite)
+   (Python 3)                   (port 1883)                   (LiteRT)
    Every 10 seconds
 
 Payload example:
@@ -111,7 +111,7 @@ Payload example:
 Topic: medtech/predictions/sepsis
 ──────────────────────────────────
 Edge Analytics ──publish──→ Mosquitto Broker ──subscribe──→ Clinician UI
-  (TFLite inference)           (port 1883)                   (web, :8080)
+  (LiteRT inference)           (port 1883)                   (web, :8080)
 
 Payload example:
 {

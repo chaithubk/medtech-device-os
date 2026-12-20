@@ -23,7 +23,7 @@ stack, system configuration, and the final image that runs on `qemuarm64`.
 
 - **`core-image-medtech`** — the final bootable image definition
 - **Medtech application services** — vitals publisher, edge analytics, clinician UI
-- **Support packages** — Python MQTT client, TensorFlow Lite, Mosquitto customizations
+- **Support packages** — Python MQTT client, LiteRT runtime, Mosquitto customizations
 - **System configuration** — base OS setup, release files, image policy class
 
 ---
@@ -73,8 +73,8 @@ meta-medtech/
     │   └── mosquitto_%.bbappend       # Mosquitto customization
     ├── python3-paho-mqtt/
     │   └── python3-paho-mqtt_1.6.1.bb # Python MQTT client
-    └── tensorflow-lite/
-        └── tensorflow-lite_2.14.0.bb  # TFLite for sepsis detection
+    └── litert/
+        └── litert_2.5.0.bb            # LiteRT runtime for sepsis detection
 ```
 
 ---
@@ -98,7 +98,7 @@ and inherits `medtech-image.bbclass` for shared policies.
 Key packages installed:
 - `mosquitto` — MQTT broker
 - `medtech-vitals-publisher` — patient vitals simulator
-- `medtech-edge-analytics` — TFLite sepsis detection
+- `medtech-edge-analytics` — LiteRT sepsis detection
 - `medtech-clinician-ui` — web dashboard (MQTT + HTTP/SSE)
 - `openssh` — SSH server
 - `medtech-system` — base system config
@@ -113,9 +113,9 @@ Python service that publishes simulated patient vitals to MQTT every 10 seconds.
 
 ### `medtech-edge-analytics` (recipes-services)
 
-TFLite-based service that subscribes to vitals and publishes sepsis risk scores.
+LiteRT-based service that subscribes to vitals and publishes sepsis risk scores.
 
-- **Runtime deps:** `tensorflow-lite`, `python3`
+- **Runtime deps:** `python3-ai-edge-litert`, `python3`
 - **MQTT input:** `medtech/vitals/latest`
 - **MQTT output:** `medtech/predictions/sepsis`
 - **Systemd service:** auto-starts after vitals publisher
@@ -137,10 +137,13 @@ Customizes the upstream Mosquitto build with options specific to the medtech pla
 Python MQTT client library. Not available in OE-Core; defined here for use
 by the vitals publisher.
 
-### `tensorflow-lite_2.14.0.bb` (recipes-support)
+### `litert_2.5.0.bb` (recipes-support)
 
-TensorFlow Lite 2.14.0 for ARM64. Used by the edge analytics service for
-on-device ML inference.
+LiteRT 2.5.0 (the successor to TensorFlow Lite), built from the `tflite/` CMake
+tree of `google-ai-edge/LiteRT` with every third-party source in `SRC_URI`.
+Ships `libtensorflow-lite.so` and the `ai_edge_litert.interpreter` Python module
+(`python3-ai-edge-litert`) used by edge analytics. Why LiteRT and not TFLite 2.14
+or the PyPI wheel: [ADR-007](../../docs/adr/ADR-007-litert-device-runtime.md).
 
 ---
 

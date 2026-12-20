@@ -24,7 +24,7 @@ explains recipe conventions, and provides a guide for adding new service recipes
 `meta-medtech` is the top-level custom Yocto layer for MedTech Device OS. It contains:
 - The final image definition (`core-image-medtech`)
 - All medtech-specific service recipes
-- Support recipes for third-party packages (mosquitto, Python packages, TFLite)
+- Support recipes for third-party packages (mosquitto, Python packages, LiteRT)
 - Custom image class (`medtech-image.bbclass`)
 
 The layer sits at priority 6, above the default OpenEmbedded layers (priority 5),
@@ -64,8 +64,8 @@ yocto/meta-medtech/
     │   └── mosquitto_%.bbappend        # Mosquitto configuration append
     ├── python3-paho-mqtt/
     │   └── python3-paho-mqtt_1.6.1.bb  # Python MQTT client library
-    └── tensorflow-lite/
-        └── tensorflow-lite_2.14.0.bb   # TFLite for sepsis detection
+    └── litert/
+        └── litert_2.5.0.bb             # LiteRT runtime for sepsis detection
 ```
 
 ---
@@ -105,7 +105,7 @@ The medtech application services. Each service has:
 Third-party packages not available upstream or requiring customization:
 - `mosquitto_%.bbappend` — enables specific Mosquitto build features
 - `python3-paho-mqtt_1.6.1.bb` — MQTT client for vitals publisher
-- `tensorflow-lite_2.14.0.bb` — TFLite for edge analytics
+- `litert_2.5.0.bb` — LiteRT runtime for edge analytics ([ADR-007](../adr/ADR-007-litert-device-runtime.md))
 
 ### `classes/`
 `medtech-image.bbclass` provides shared image policies applied to all medtech
@@ -122,7 +122,7 @@ images, such as disabling debug packages and setting default features.
 Examples:
 - `medtech-vitals-publisher_1.0.bb` — version 1.0 of the vitals publisher
 - `python3-paho-mqtt_1.6.1.bb` — Python paho-mqtt version 1.6.1
-- `tensorflow-lite_2.14.0.bb` — TFLite version 2.14.0
+- `litert_2.5.0.bb` — LiteRT version 2.5.0
 
 **Appends** use `%` as a wildcard for the version:
 - `mosquitto_%.bbappend` — applies to any version of mosquitto

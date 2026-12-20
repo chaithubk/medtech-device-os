@@ -110,10 +110,10 @@ SRC_URI[md5sum] = "abc123..."
 SRC_URI[sha256sum] = "def456..."
 
 # Build-time dependencies
-DEPENDS = "tensorflow-lite"
+DEPENDS = "litert"
 
 # Runtime dependencies (shared libraries)
-RDEPENDS:${PN} = "tensorflow-lite"
+RDEPENDS:${PN} = "litert"
 
 # Use cmake to build
 inherit cmake
