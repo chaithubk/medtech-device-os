@@ -17,6 +17,10 @@
 #                         external: validate vitals and predictions on the bus instead.
 #   --scenarios           Run tests/e2e/device_scenarios.py inside the guest instead of the smoke
 #                         checks, on a copy of the rootfs whose broker starts late. No evidence.
+#   --cloud DIR           Deploy the medtech-telemetry-cloud checkout in DIR on this machine, connect
+#                         the device with scripts/connect-cloud.sh and run tests/e2e/cloud_flow.py
+#                         instead of the smoke checks. CLOUD_IMAGE names the image to deploy.
+#                         Replaces the cloud data of that checkout. No evidence.
 #   --no-browser          Skip the headless Chromium dashboard check (tests/e2e/ui_browser_check.py).
 #
 # Requires: qemu-system-aarch64, python3 with tests/e2e/requirements.txt, curl, and
@@ -34,8 +38,10 @@ CHECK_TIMEOUT=300
 BROWSER_CHECK=1
 BROKER_MODE=device-only
 SCENARIOS=0
+CLOUD_DIR=""
 HTTP_PORT="${E2E_HTTP_PORT:-18080}"
 MQTT_PORT="${E2E_MQTT_PORT:-11883}"
+SSH_PORT="${E2E_SSH_PORT:-12222}"
 
 log() { echo "[e2e-qemu] $*"; }
 die() { echo "[e2e-qemu] ERROR: $*" >&2; exit 1; }
@@ -50,9 +56,10 @@ while [[ $# -gt 0 ]]; do
     --boot-timeout) BOOT_TIMEOUT="$2"; shift 2 ;;
     --check-timeout) CHECK_TIMEOUT="$2"; shift 2 ;;
     --scenarios) SCENARIOS=1; shift ;;
+    --cloud) CLOUD_DIR="$(realpath "$2")"; shift 2 ;;
     --no-browser) BROWSER_CHECK=0; shift ;;
     --broker) BROKER_MODE="$2"; shift 2 ;;
-    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
 done
@@ -76,6 +83,11 @@ cleanup() {
   if [[ -n "$QEMU_PID" ]] && kill -0 "$QEMU_PID" 2>/dev/null; then
     kill "$QEMU_PID" 2>/dev/null || true
     wait "$QEMU_PID" 2>/dev/null || true
+  fi
+  if [[ -n "$CLOUD_DIR" ]]; then
+    docker logs telemetry-mqtt > "$LOG_DIR/cloud-broker.log" 2>&1 || true
+    docker logs telemetry-api > "$LOG_DIR/cloud-api.log" 2>&1 || true
+    (cd "$CLOUD_DIR" && docker compose down -v) > /dev/null 2>&1 || true
   fi
   rm -rf "$WORK"
 }
@@ -138,9 +150,30 @@ CMDS
 }
 if [[ $SCENARIOS -eq 1 ]]; then inject_scenarios; fi
 
+# The release image has no default login. Add a key made for this run, as a user does
+# with the first-boot wizard or scripts/inject-ssh-key.sh, and start the cloud.
+prepare_cloud() {
+  local home=/home/medadmin
+  ssh-keygen -q -t ed25519 -N '' -f "$WORK/ssh-key"
+  debugfs -w -f - "$ROOTFS" > "$LOG_DIR/inject.log" 2>&1 <<CMDS
+mkdir $home/.ssh
+set_inode_field $home/.ssh mode 040700
+set_inode_field $home/.ssh uid 1000
+set_inode_field $home/.ssh gid 1000
+write $WORK/ssh-key.pub $home/.ssh/authorized_keys
+set_inode_field $home/.ssh/authorized_keys mode 0100600
+set_inode_field $home/.ssh/authorized_keys uid 1000
+set_inode_field $home/.ssh/authorized_keys gid 1000
+CMDS
+  log "Deploying the cloud from $CLOUD_DIR"
+  (cd "$CLOUD_DIR" && scripts/deploy.sh --device) > "$LOG_DIR/cloud-deploy.log" 2>&1 \
+    || { tail -n 40 "$LOG_DIR/cloud-deploy.log"; die "cloud deploy failed"; }
+}
+if [[ -n "$CLOUD_DIR" ]]; then prepare_cloud; fi
+
 # Record what was tested and what passed; runs on success and on failure.
 write_evidence() {
-  [[ $SCENARIOS -eq 0 ]] || return 0
+  [[ $SCENARIOS -eq 0 && -z "$CLOUD_DIR" ]] || return 0
   E_BUNDLE="$(basename "$BUNDLE")" \
   E_SHA="$(sha256sum "$BUNDLE" | cut -d' ' -f1)" \
   E_VERIFIED="$CHECKSUM_VERIFIED" \
@@ -212,7 +245,7 @@ QEMU_CMD=(
   -drive "id=disk0,file=$ROOTFS,if=none,format=raw"
   -device "virtio-blk-pci,drive=disk0,romfile="
   -device "virtio-net-pci,netdev=net0,romfile="
-  -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${HTTP_PORT}-:8080,hostfwd=tcp:127.0.0.1:${MQTT_PORT}-:1883"
+  -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${HTTP_PORT}-:8080,hostfwd=tcp:127.0.0.1:${MQTT_PORT}-:1883,hostfwd=tcp:127.0.0.1:${SSH_PORT}-:22"
   -object "rng-random,filename=/dev/urandom,id=rng0"
   -device "virtio-rng-pci,rng=rng0"
   -display none
@@ -249,6 +282,12 @@ TAIL_PID=$!
 
 units_started() {
   local u
+  # With a key in place there is no first-boot wizard, so the login prompt ends the
+  # status lines early. Ask the dashboard, which starts last.
+  if [[ -n "$CLOUD_DIR" ]]; then
+    curl -fsS -m 5 -o /dev/null "http://127.0.0.1:${HTTP_PORT}/healthz" 2> /dev/null
+    return
+  fi
   for u in "${REQUIRED_UNITS[@]}"; do
     sed 's/\x1b\[[0-9;]*m//g' "$CONSOLE_LOG" | grep -q "Started ${u}" || return 1
   done
@@ -295,6 +334,28 @@ if [[ $SCENARIOS -eq 1 ]]; then
   if grep -q '^SCENARIO FAIL' "$RESULTS"; then die "fault scenarios failed (see $CONSOLE_LOG)"; fi
   if grep -E '\[FAILED\]' "$CONSOLE_LOG"; then die "systemd units failed"; fi
   log "PASS: fault scenarios"
+  exit 0
+fi
+
+if [[ -n "$CLOUD_DIR" ]]; then
+  guest() {
+    ssh -n -i "$WORK/ssh-key" -p "$SSH_PORT" -o ConnectTimeout=20 -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+      -o UserKnownHostsFile="$WORK/known_hosts" medadmin@127.0.0.1 "$@" 2>> "$LOG_DIR/ssh.log"
+  }
+  for _ in $(seq 1 24); do
+    if guest true; then break; fi
+    sleep 5
+  done
+  bash "$REPO_ROOT/scripts/connect-cloud.sh" "$CLOUD_DIR/device-access/device" --ssh-port "$SSH_PORT" --key "$WORK/ssh-key" \
+    --known-hosts "$WORK/known_hosts" \
+    || die "could not connect the device to the cloud"
+  python3 "$REPO_ROOT/tests/e2e/cloud_flow.py" --device-url "http://127.0.0.1:${HTTP_PORT}" \
+    --timeout "$CHECK_TIMEOUT" --screenshot "$LOG_DIR/cloud-dashboard.png" || FLOW_FAILED=1
+  guest sudo journalctl -b --no-pager > "$LOG_DIR/device-journal.log" || true
+  [[ -z "${FLOW_FAILED:-}" ]] || die "device data did not reach the cloud"
+  FAILED_UNITS="$(guest systemctl list-units --failed --no-legend --plain)" || die "could not read the unit states"
+  [[ -z "$FAILED_UNITS" ]] || die "systemd units failed: $FAILED_UNITS"
+  log "PASS: device to cloud"
   exit 0
 fi
 
