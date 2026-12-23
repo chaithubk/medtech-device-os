@@ -1,12 +1,12 @@
 DESCRIPTION = "MedTech Edge Analytics - Sepsis detection service"
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
-PV = "2.7.0"
+PV = "2.8.0"
 
 inherit systemd
 
-# v2.7.0: loads models through ai_edge_litert (LiteRT, ADR-007); contract pin v3.0.1 as v2.6.1
-SRCREV = "9829151d52a6ff5c35c7e794008be882c38d6ebc"
+# v2.8.0: retries the first broker connection, last will, one patient per scoring window
+SRCREV = "a78c059840d64cb4067b30f4867926aec1972f0e"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-edge-analytics.git;protocol=https;branch=main \
     file://medtech-edge-analytics.service \
