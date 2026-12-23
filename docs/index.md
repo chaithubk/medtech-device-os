@@ -35,6 +35,7 @@ Use [readme.md](readme.md) for the quick entry page.
 | File | Purpose | Audience |
 |---|---|---|
 | [First Boot Setup](guides/first-boot-setup.md) | First-boot SSH onboarding for public images | Users |
+| [Connect to the Cloud](guides/connect-cloud.md) | Send device telemetry to medtech-telemetry-cloud | Users |
 | [Dev and release image](guides/dev-vs-release-image.md) | Why there are two images, which to run, how to log in | Everyone |
 | [SSH Provisioning Guide](guides/ssh-provisioning.md) | Standard SSH setup and troubleshooting | Everyone |
 | [Advanced SSH Provisioning](guides/ssh-provisioning-advanced.md) | Implementation details and environment chain | Maintainers |
@@ -72,6 +73,7 @@ Use [readme.md](readme.md) for the quick entry page.
 | [ADR-005](adr/ADR-005-spdx-sbom.md) | SPDX 2.2 for the SBOM |
 | [ADR-006](adr/ADR-006-cicd-release-pipeline.md) | CI/CD and release pipeline on free GitHub-hosted runners |
 | [ADR-007](adr/ADR-007-litert-device-runtime.md) | LiteRT 2.5.0 from source replaces the TFLite 2.14 recipe |
+| [ADR-008](adr/ADR-008-cloud-bridge.md) | Separate one-way bridge sends telemetry to the cloud |
 
 ### Learnings
 

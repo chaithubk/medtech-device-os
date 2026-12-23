@@ -29,6 +29,13 @@ bash scripts/setup-host-qemu-prereqs.sh --no-install
 
 ---
 
+### `connect-cloud.sh`
+
+**Send a running device's vitals and predictions to medtech-telemetry-cloud.** See
+[Connect the device to the cloud](../docs/guides/connect-cloud.md).
+
+---
+
 ### `download-and-run-qemu.sh`
 
 **Download a GitHub Release and boot it in QEMU. The primary user script.**

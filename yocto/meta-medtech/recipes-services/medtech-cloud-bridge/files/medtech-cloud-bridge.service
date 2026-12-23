@@ -1,0 +1,59 @@
+[Unit]
+Description=MedTech Cloud Bridge
+Documentation=https://github.com/chaithubk/medtech-device-os/blob/main/docs/guides/connect-cloud.md
+Wants=network-online.target mosquitto.service
+After=network-online.target mosquitto.service medtech-mqtt-provision.service
+# Off until `medtech-cloud connect` writes the configuration.
+ConditionPathExists=/var/lib/medtech/cloud/bridge.conf
+
+[Service]
+Type=notify
+NotifyAccess=main
+WatchdogSec=3min
+TimeoutStartSec=120s
+# Both files hold or protect logins: root-only on disk, readable by this service only.
+LoadCredential=bridge.conf:/var/lib/medtech/cloud/bridge.conf
+LoadCredential=ca.crt:/var/lib/medtech/cloud/ca.crt
+ExecStart=/usr/sbin/mosquitto -c %d/bridge.conf
+Restart=on-failure
+RestartSec=5s
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=medtech-cloud-bridge
+
+DynamicUser=yes
+RuntimeDirectory=medtech-cloud-bridge
+RuntimeDirectoryMode=0700
+# The only MedTech service allowed off the device, so no IPAddressDeny here.
+# Sandbox (systemd.exec). Keep in step with the other MedTech units; the
+# systemd-analyze security gate in CI fails if a unit drifts above its threshold.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+UMask=0077
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

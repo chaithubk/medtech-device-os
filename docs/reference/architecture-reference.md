@@ -128,6 +128,9 @@ Payload example (medtech-telemetry-contract examples/predictions/predictions.exa
 }
 ```
 
+Both topics also go to medtech-telemetry-cloud when the device is connected
+(`medtech-cloud-bridge.service`, off by default): [ADR-008](../adr/ADR-008-cloud-bridge.md).
+
 ---
 
 ## Systemd Service Dependency Chain

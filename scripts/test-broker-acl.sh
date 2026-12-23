@@ -83,6 +83,8 @@ expect allow edge-analytics   medtech/predictions/status
 expect deny  edge-analytics   medtech/vitals/latest
 expect deny  clinician-ui     medtech/vitals/latest
 expect deny  clinician-ui     medtech/predictions/sepsis
+expect deny  cloud-bridge     medtech/vitals/latest
+expect deny  cloud-bridge     medtech/predictions/sepsis
 
 if mosquitto_pub -h 127.0.0.1 -p "$PORT" -t medtech/vitals/latest -m anon -q 1 >/dev/null 2>&1; then
   echo "FAIL anonymous publish was accepted"; fail=1

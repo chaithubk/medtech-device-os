@@ -143,6 +143,10 @@ jobs:
           # Builds the image's BusyBox (about 20 s) so provisioning is tested with the same applets.
           bash scripts/test-broker-acl.sh
 
+      - name: Cloud bridge is one-way
+        # A rogue cloud broker must not be able to publish vitals on the device.
+        run: bash scripts/test-cloud-bridge.sh
+
       - name: Recipes declare a licence
         # CLOSED leaves no licence in the SPDX SBOM; every recipe needs LIC_FILES_CHKSUM.
         run: |
