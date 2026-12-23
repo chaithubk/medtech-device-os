@@ -362,6 +362,16 @@ jobs:
             --sums artifacts/SHA256SUMS \
             --log-dir e2e-logs
 
+      # Second boot, on a copy of the rootfs with test-only units, so the smoke above
+      # still tests exactly what ships.
+      - name: Fault scenarios on the image
+        run: |
+          bash scripts/e2e-qemu.sh --scenarios \
+            --bundle "artifacts/${CI_BUILD_IMAGE}-qemuarm64-bundle.tar.gz" \
+            --sums artifacts/SHA256SUMS \
+            --check-timeout 900 \
+            --log-dir e2e-logs/scenarios
+
       - name: Smoke stage timings
         if: always()
         run: |

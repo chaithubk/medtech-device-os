@@ -15,6 +15,8 @@
 #   --check-timeout S     Seconds for the smoke checks after boot (default: 300).
 #   --broker MODE         device-only (default): assert the broker refuses off-device clients.
 #                         external: validate vitals and predictions on the bus instead.
+#   --scenarios           Run tests/e2e/device_scenarios.py inside the guest instead of the smoke
+#                         checks, on a copy of the rootfs whose broker starts late. No evidence.
 #   --no-browser          Skip the headless Chromium dashboard check (tests/e2e/ui_browser_check.py).
 #
 # Requires: qemu-system-aarch64, python3 with tests/e2e/requirements.txt, curl, and
@@ -31,6 +33,7 @@ BOOT_TIMEOUT=900
 CHECK_TIMEOUT=300
 BROWSER_CHECK=1
 BROKER_MODE=device-only
+SCENARIOS=0
 HTTP_PORT="${E2E_HTTP_PORT:-18080}"
 MQTT_PORT="${E2E_MQTT_PORT:-11883}"
 
@@ -46,9 +49,10 @@ while [[ $# -gt 0 ]]; do
     --memory-mb) MEMORY_MB="$2"; shift 2 ;;
     --boot-timeout) BOOT_TIMEOUT="$2"; shift 2 ;;
     --check-timeout) CHECK_TIMEOUT="$2"; shift 2 ;;
+    --scenarios) SCENARIOS=1; shift ;;
     --no-browser) BROWSER_CHECK=0; shift ;;
     --broker) BROKER_MODE="$2"; shift 2 ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
 done
@@ -104,8 +108,39 @@ T_UNPACK=$SECONDS
 debugfs -R "cat /etc/medtech-release" "$ROOTFS" > "$LOG_DIR/medtech-release.txt" 2>/dev/null || true
 debugfs -R "cat /usr/lib/os-release" "$ROOTFS" > "$LOG_DIR/os-release.txt" 2>/dev/null || true
 
+# Test-only files for --scenarios, added to the extracted copy; the bundle is untouched.
+inject_scenarios() {
+  local units=/etc/systemd/system
+  cat > "$WORK/late-broker.conf" <<'UNIT'
+[Service]
+ExecStartPre=/bin/sleep 30
+UNIT
+  cat > "$WORK/medtech-scenarios.service" <<'UNIT'
+[Unit]
+Description=MedTech fault scenarios (test only)
+After=mosquitto.service medtech-clinician-ui.service medtech-vitals-publisher.service
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 /opt/device_scenarios.py
+StandardOutput=journal+console
+StandardError=journal+console
+UNIT
+  debugfs -w -f - "$ROOTFS" > "$LOG_DIR/inject.log" 2>&1 <<CMDS
+mkdir $units/mosquitto.service.d
+write $WORK/late-broker.conf $units/mosquitto.service.d/late.conf
+write $WORK/medtech-scenarios.service $units/medtech-scenarios.service
+symlink $units/multi-user.target.wants/medtech-scenarios.service $units/medtech-scenarios.service
+write $REPO_ROOT/tests/e2e/device_scenarios.py /opt/device_scenarios.py
+CMDS
+  debugfs -R "cat /opt/device_scenarios.py" "$ROOTFS" 2>/dev/null \
+    | cmp -s - "$REPO_ROOT/tests/e2e/device_scenarios.py" || die "could not inject the scenarios (see inject.log)"
+}
+if [[ $SCENARIOS -eq 1 ]]; then inject_scenarios; fi
+
 # Record what was tested and what passed; runs on success and on failure.
 write_evidence() {
+  [[ $SCENARIOS -eq 0 ]] || return 0
   E_BUNDLE="$(basename "$BUNDLE")" \
   E_SHA="$(sha256sum "$BUNDLE" | cut -d' ' -f1)" \
   E_VERIFIED="$CHECKSUM_VERIFIED" \
@@ -239,6 +274,28 @@ kill "$TAIL_PID" 2>/dev/null || true
 log "MedTech services started ${BOOT_S}s after power-on"
 if grep -q "Provisioning wizard is WAITING" "$CONSOLE_LOG"; then
   log "First-boot SSH provisioning is waiting on the console (expected on an unprovisioned image)"
+fi
+
+if [[ $SCENARIOS -eq 1 ]]; then
+  log "Waiting for the fault scenarios"
+  RESULTS="$LOG_DIR/scenarios.txt"
+  SCENARIO_START=$SECONDS
+  while :; do
+    sed 's/\x1b\[[0-9;]*m//g' "$CONSOLE_LOG" | tr -d '\r' \
+      | grep -oE 'SCENARIO (PASS|FAIL|DONE).*' > "$RESULTS" || true
+    if grep -q '^SCENARIO DONE' "$RESULTS"; then break; fi
+    kill -0 "$QEMU_PID" 2>/dev/null || die "QEMU exited during the scenarios"
+    (( SECONDS - SCENARIO_START <= CHECK_TIMEOUT )) || { cat "$RESULTS"; die "scenarios not done within ${CHECK_TIMEOUT}s"; }
+    sleep 3
+  done
+  cat "$RESULTS"
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    { echo ""; echo "### Fault scenarios on the image"; echo ""; sed -n 's/^SCENARIO \(PASS\|FAIL\)/- \1/p' "$RESULTS"; } >> "$GITHUB_STEP_SUMMARY"
+  fi
+  if grep -q '^SCENARIO FAIL' "$RESULTS"; then die "fault scenarios failed (see $CONSOLE_LOG)"; fi
+  if grep -E '\[FAILED\]' "$CONSOLE_LOG"; then die "systemd units failed"; fi
+  log "PASS: fault scenarios"
+  exit 0
 fi
 
 # 4. Service-level checks over MQTT and HTTP.

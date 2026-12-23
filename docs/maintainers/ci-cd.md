@@ -47,6 +47,7 @@ Superseded PR runs are cancelled. Builds on `main` always finish so the cache is
    - the dashboard renders in Chromium.
 
    It uploads `qemu-e2e-evidence-<sha>` for 30 days.
+8. **Fault scenarios.** `scripts/e2e-qemu.sh --scenarios` boots the image again and runs `tests/e2e/device_scenarios.py` on the device: late broker, two patients, bad messages, a silent feed and an edge crash. The test files go into a copy of the rootfs, never into the artifact.
 
 ## Cache rules
 
