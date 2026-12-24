@@ -14,7 +14,7 @@
 
 ## Context
 
-The MedTech device OS is being built for deployment on **NXP i.MX8MP**-class ARM64 hardware — a quad-core Cortex-A53 processor with integrated NPU, targeting clinical-grade bedside device form factors. The Yocto build system (`meta-medtech`) produces an ARM64 Linux image.
+The MedTech device OS is being built for deployment on **NXP i.MX8MP**-class ARM64 hardware — a quad-core Cortex-A53 processor with integrated NPU, in a bedside device form factor. The Yocto build system (`meta-medtech`) produces an ARM64 Linux image.
 
 A fundamental program sequencing question arose early in the project:
 
@@ -79,7 +79,7 @@ QEMU eliminates all of these costs during the initial software validation phase,
 
 ### 5. Regulatory Benefit: Reproducible Design Verification Evidence
 
-IEC 62304 §5.6 requires integration testing evidence that is reproducible and traceable. QEMU produces bit-identical test execution environments across every CI run, every runner, and every point in time. Physical hardware test results can vary due to hardware drift, thermal conditions, or board-to-board variation.
+Reproducible, traceable integration testing is a practice this project borrows from IEC 62304. QEMU gives the same emulated test environment across every CI run, every runner, and every point in time. Physical hardware test results can vary due to hardware drift, thermal conditions, or board-to-board variation.
 
 QEMU-based design verification evidence is:
 - Fully reproducible: same inputs always produce same outputs
@@ -94,7 +94,7 @@ QEMU-based design verification evidence is:
 
 - Software team can develop and validate the full stack without hardware availability
 - CI pipeline runs at GitHub Actions scale (parallel, ephemeral, zero hardware cost)
-- Reproducible, archivable design verification evidence for IEC 62304 §5.6
+- Reproducible, archivable integration test results
 - No hardware procurement risk on the critical path
 - QEMU `virt` machine boot provides clean separation of software and hardware concerns
 
@@ -121,7 +121,7 @@ QEMU-based design verification evidence is:
 | LiteRT inference (correctness) | ✅ | ✅ |
 | Read-only rootfs enforcement | ✅ | ✅ |
 | SBOM generation | ✅ | ✅ |
-| LiteRT inference latency (< 100 ms) | ⚠️ (QEMU is slower; not representative) | ✅ (required for IEC 60601-1-8 compliance) |
+| LiteRT inference latency (< 100 ms) | ⚠️ (QEMU is slower; not representative) | ✅ (project target) |
 | NPU delegate acceleration | ❌ | ✅ (future phase) |
 | Display / MIPI-DSI | ❌ | ✅ (future phase) |
 | I2C hardware sensor input | ❌ | ✅ (future phase) |
@@ -141,12 +141,14 @@ QEMU-based design verification evidence is:
 
 ## Standards References
 
+These standards and guidance documents are learning references. The concepts are described in our own words. The project is not a medical device, makes no regulatory submission and claims no conformity.
+
 | Standard | Relationship to This Decision |
 |---|---|
-| **IEC 62304:2015 §5.6** | Integration testing in QEMU constitutes valid design verification evidence provided the test environment is documented and its limitations (QEMU vs. hardware gaps) are explicitly recorded (this ADR). |
+| **IEC 62304:2015 §5.6** | Informs the integration testing practice. This ADR records the test environment and the gaps between QEMU and hardware. |
 | **ISO 14971:2019 (verification of risk control measures)** | QEMU CI provides a reproducible verification environment for risk controls (e.g., "service restarts within 30 seconds after crash"). |
-| **IEC 60601-1-8:2006+AMD1:2012** | QEMU latency benchmarks are explicitly **not** used to satisfy the < 100 ms alarm response time requirement. Physical NXP i.MX8MP hardware validation is required for that specific compliance claim. This is documented as a program milestone gate. |
-| **FDA Software Premarket Guidance (2023)** | This ADR constitutes the documented "design verification strategy" rationale, explicitly recording which tests apply to QEMU and which are deferred to hardware, as required for the Software Development Plan. |
+| **IEC 60601-1-8 (Ed. 2.2, 2006+AMD1:2012+AMD2:2020)** | Clause 6.4 is titled "Disclosure of delays". The < 100 ms inference latency is a project target, not a value from the standard. QEMU timings do not represent hardware, so the target is checked on the NXP i.MX8MP. |
+| **FDA Software Premarket Guidance (2023)** | Informs the habit of recording which tests run on QEMU and which wait for hardware. |
 
 ---
 
@@ -154,7 +156,7 @@ QEMU-based design verification evidence is:
 
 This decision expires and must be revisited when:
 - NXP i.MX8MP EVK hardware is available and BSP is stable in the Yocto layer
-- Physical inference latency validation is required for IEC 60601-1-8 §6.4 (disclosure of delays) evidence
+- Measured inference latency on physical hardware is needed before stating the alarm delay
 - NPU delegate integration begins
 
 At that milestone, this ADR transitions from "Accepted" to "Superseded" and a new ADR documents the hardware validation strategy.

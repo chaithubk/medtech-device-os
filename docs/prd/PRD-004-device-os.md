@@ -19,7 +19,7 @@ Medical devices deployed in clinical environments operate under a fundamentally 
 
 1. **Physical security**: The device is in a shared clinical space. Any unauthorized shell access is a potential HIPAA breach vector.
 2. **Software integrity**: An altered edge analytics binary that suppresses a sepsis alarm could cause patient harm. The OS must cryptographically enforce software integrity.
-3. **Supply chain transparency**: FDA premarket submissions require a complete Software Bill of Materials (SBOM) to document all third-party components and their vulnerability status.
+3. **Supply chain transparency**: FDA premarket guidance expects medical device makers to provide a Software Bill of Materials (SBOM). This project generates one as a learning exercise, to document all third-party components and their vulnerability status.
 4. **Deterministic build reproducibility**: A device that behaves differently across production units — due to non-reproducible builds — is a regulatory defect, not just a software bug.
 5. **Offline resilience**: Clinical networks experience routine outages. The device must operate fully offline with zero degradation of alarm functionality.
 
@@ -31,10 +31,10 @@ The **MedTech Device OS** is the hardened Yocto Linux image that runs the MedTec
 
 | Value | Description |
 |---|---|
-| **FDA Readiness** | SPDX 2.2 SBOM and read-only rootfs directly address FDA premarket cybersecurity guidance |
+| **SBOM practice** | SPDX 2.2 SBOM and read-only rootfs, informed by FDA premarket cybersecurity guidance |
 | **Hardware Cost Avoidance** | QEMU CI validation eliminates the need for physical device farms during early development |
 | **Zero-Downtime Integrity** | Read-only rootfs prevents accidental or malicious modification of service binaries |
-| **Reproducible Compliance** | BitBake produces bit-identical images across builds; mandatory for IEC 62304 §8 configuration management |
+| **Reproducible builds** | Pinned recipes and revisions make a build repeatable; informed by IEC 62304 configuration management concepts |
 
 ---
 
@@ -52,7 +52,7 @@ The **MedTech Device OS** is the hardened Yocto Linux image that runs the MedTec
 
 | Persona | Need |
 |---|---|
-| **Regulatory Affairs Manager** | An SPDX 2.2 SBOM artifact per release, read-only rootfs architecture documented in the Design History File |
+| **Regulatory Affairs Manager** | An SPDX 2.2 SBOM artifact per release, documented read-only rootfs architecture |
 | **Hospital DevOps / Biomed Engineer** | A stable, versioned device image that can be validated offline and deployed via OTA without physical re-imaging |
 | **Clinical Risk Manager** | Evidence that the inference binary on the deployed device is cryptographically identical to the validated release artifact |
 
@@ -60,7 +60,7 @@ The **MedTech Device OS** is the hardened Yocto Linux image that runs the MedTec
 
 ## 3. Product Vision
 
-> Provide a hardened, reproducible, FDA-ready Yocto Linux image that runs the MedTech service stack on clinical-grade ARM64 hardware with a read-only rootfs, automated SBOM generation, and QEMU-validated CI — so that the device can be certified, deployed, and trusted in a clinical environment.
+> Provide a hardened, reproducible Yocto Linux image that runs the MedTech service stack on ARM64 with a read-only rootfs, automated SBOM generation, and QEMU-tested CI, as an educational example of how a connected medical device image can be built.
 
 ---
 
@@ -160,15 +160,17 @@ A GitHub Actions workflow MUST detect when a consumer service repo releases a ne
 
 ---
 
-## 8. Regulatory & Standards Alignment
+## 8. Standards Used as Learning References
+
+These standards and guidance documents are learning references. The concepts are described in our own words. The project is not a medical device, makes no regulatory submission and claims no conformity.
 
 | Standard | Relevance to This Product |
 |---|---|
-| **IEC 60601-1-8:2006+AMD1:2012** | Device OS is the substrate on which the physiological alarm system runs. Read-only rootfs and systemd restart policies address the alarm system availability concept and the delay-disclosure concept (§6.4) across reboots. |
+| **IEC 60601-1-8 (Ed. 2.2, 2006+AMD1:2012+AMD2:2020)** | Alarm concepts only. Read-only rootfs and systemd restart policies keep the alarm services available across faults and reboots. |
 | **ISO 14971:2019 §7** | Read-only rootfs is a risk control for the hazard "unauthorized modification of inference binary." SBOM is a risk control for the hazard "unknown vulnerable third-party component." |
-| **IEC 62304:2015 §8** | BitBake produces a reproducible software item configuration. `SRCREV` pinning in recipes constitutes item-level change control. SBOM supports the software configuration item inventory at release. |
-| **FDA Cybersecurity Premarket Guidance (Sep 2023)** | SPDX 2.2 SBOM is explicitly required. The guidance also recommends post-market SBOM update procedures, which the automated contract/SRCREV drift workflows partially satisfy. |
-| **NIST SP 800-193 (Platform Firmware Resiliency)** | Read-only rootfs + planned dm-verity constitutes a Protection mechanism under the Detect/Protect/Recover triad. |
+| **IEC 62304:2015 §8** | Informs the configuration management practice: pinned `SRCREV` values in recipes, and an SBOM per release. |
+| **FDA Cybersecurity Premarket Guidance (2023 edition, since revised)** | Source of the SBOM practice. The contract and SRCREV drift workflows illustrate keeping component versions current after release. |
+| **NIST SP 800-193 (Platform Firmware Resiliency)** | Read-only rootfs + planned dm-verity illustrates the Protection part of the Detect/Protect/Recover triad. |
 | **HL7 FHIR / IHE IUA** | Device identity and OS version can be surfaced as FHIR `Device` resource attributes for EHR audit logs. |
 
 ---
@@ -178,7 +180,7 @@ A GitHub Actions workflow MUST detect when a consumer service repo releases a ne
 | Risk | Likelihood | Severity | Risk Control |
 |---|---|---|---|
 | Service binary modified post-deployment | Low | Critical (inference tampering) | Read-only rootfs; planned dm-verity |
-| SBOM incomplete — vulnerable package undetected | Medium | High (FDA citation; patient risk) | `create-spdx` validation step in release CI |
+| SBOM incomplete — vulnerable package undetected | Medium | High (unknown vulnerable component in the image) | `create-spdx` validation step in release CI |
 | Contract version on device lags latest — parse failure | Medium | High (inference starved) | Automated contract drift PR within 24 hours |
 | QEMU build non-reproducible across runners | Low | High (regulatory defect) | Pinned Yocto layer revisions in KAS YAML |
 | systemd service fails silently after OOM | Low | High (no alarm) | `Restart=on-failure`; OOM score pinning in unit files |
