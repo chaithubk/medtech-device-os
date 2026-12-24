@@ -9,7 +9,7 @@ ConditionPathExists=/var/lib/medtech/cloud/bridge.conf
 [Service]
 Type=notify
 NotifyAccess=main
-WatchdogSec=3min
+# No WatchdogSec: mosquitto 2.0 never pings it.
 TimeoutStartSec=120s
 # Both files hold or protect logins: root-only on disk, readable by this service only.
 LoadCredential=bridge.conf:/var/lib/medtech/cloud/bridge.conf

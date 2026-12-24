@@ -6,6 +6,7 @@ SRC_URI += " \
     file://medtech.acl \
     file://medtech-mqtt-provision \
     file://medtech-mqtt-provision.service \
+    file://mosquitto-no-watchdog.conf \
 "
 
 inherit systemd
@@ -22,10 +23,13 @@ do_install:append() {
     install -m 0755 ${WORKDIR}/medtech-mqtt-provision ${D}${libexecdir}/medtech/mqtt-provision
     install -d ${D}${systemd_system_unitdir}
     install -m 0644 ${WORKDIR}/medtech-mqtt-provision.service ${D}${systemd_system_unitdir}/medtech-mqtt-provision.service
+    install -d ${D}${systemd_system_unitdir}/mosquitto.service.d
+    install -m 0644 ${WORKDIR}/mosquitto-no-watchdog.conf ${D}${systemd_system_unitdir}/mosquitto.service.d/10-medtech-no-watchdog.conf
 }
 
 FILES:${PN} += " \
     ${sysconfdir}/mosquitto/medtech.acl \
     ${libexecdir}/medtech \
     ${systemd_system_unitdir}/medtech-mqtt-provision.service \
+    ${systemd_system_unitdir}/mosquitto.service.d \
 "
