@@ -30,6 +30,9 @@ PUBLISHER = "medtech-vitals-publisher.service"
 PUBLISHER_ENV = "/run/scenario-publisher.env"
 PUBLISHER_DROPIN = f"/run/systemd/system/{PUBLISHER}.d/scenario.conf"
 
+# Edge scores the median of this many samples, so a new patient has no score before.
+FILTER_SAMPLES = 5
+
 HEALTHY = {
     "hr": 78.0, "bp_sys": 121.0, "bp_dia": 79.0, "o2_sat": 98.0, "temperature": 36.9,
     "respiratory_rate": 15.0, "wbc": 7.2, "lactate": 0.9, "creatinine": 0.9,
@@ -110,7 +113,7 @@ class Device:
             self.predictions.append(payload)
 
     def vital(self, patient, base=HEALTHY, **overrides):
-        self.last_ts = max(int(time.time() * 1000), self.last_ts + 1000)
+        self.last_ts = max(int(time.time() * 1000), self.last_ts + 200)
         return {
             "version": self.version,
             "timestamp": self.last_ts,
@@ -125,8 +128,10 @@ class Device:
         self.writer.publish(VITALS, payload, qos=1).wait_for_publish(10)
 
     def score(self, patient, base=HEALTHY, **overrides):
-        vital = self.vital(patient, base, **overrides)
-        self.send_raw(json.dumps(vital))
+        """Send enough equal samples to fill edge's median filter; return the last one's score."""
+        for _ in range(FILTER_SAMPLES):
+            vital = self.vital(patient, base, **overrides)
+            self.send_raw(json.dumps(vital))
         return self.score_of(vital)
 
     def score_of(self, vital):
@@ -168,6 +173,7 @@ def two_patients(dev):
         check(not state["prediction"]["available"], f"patient B's risk shown for patient A: {state['prediction']}")
     finally:
         systemctl("kill", "-s", "CONT", EDGE)
+    dev.score("patient-a")
     wait_for("patient A's own risk", lambda: ui_shows("patient-a")["prediction"]["available"])
 
 
@@ -195,11 +201,8 @@ def stale_feed(dev):
     check(shock - fresh > 50, f"the scores are too close to compare: {fresh}, {shock}")
     state = wait_for("the stale mark", lambda: (s := ui_state())["status"] == "Stale Data" and s)
     check(not state["prediction"]["available"], "risk still shown for a stale feed")
-    resumed = dev.vital("stale-feed", HEALTHY)
-    resumed["timestamp"] += 120_000
-    dev.last_ts = resumed["timestamp"]
-    dev.send_raw(json.dumps(resumed))
-    after = dev.score_of(resumed)
+    dev.last_ts += 120_000
+    after = dev.score("stale-feed", HEALTHY)
     check(abs(after - fresh) < 0.01, f"score bridged the gap: {fresh} -> {after}")
     wait_for("the UI to recover", lambda: ui_state()["status"] == "Connected")
     return f"stale after {state['age_s']} s"
