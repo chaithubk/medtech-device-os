@@ -196,10 +196,10 @@ jobs:
           name: qemu-image-medtech
           path: artifacts
 
-      - name: Download E2E evidence
+      - name: Download validation evidence
         uses: actions/download-artifact@v4
         with:
-          name: qemu-e2e-evidence-${{ github.sha }}
+          name: validation-evidence-${{ github.sha }}
           path: evidence
 
       - name: Download changelog
@@ -212,7 +212,8 @@ jobs:
         run: |
           set -euo pipefail
           (cd artifacts && sha256sum -c SHA256SUMS)
-          grep -q '^| .*| ✅ pass' evidence/evidence.md || { echo "::error::E2E evidence missing or not passing"; exit 1; }
+          grep -q '^| Cloud: .*| ✅&nbsp;pass' evidence/evidence.md || { echo "::error::Device-to-cloud evidence missing or not passing"; exit 1; }
+          grep -q '^| .*| ✅&nbsp;pass' evidence/evidence.md || { echo "::error::E2E evidence missing or not passing"; exit 1; }
           if grep -q '❌' evidence/evidence.md; then echo "::error::E2E evidence has failing checks"; exit 1; fi
           # The booted rootfs must identify as this release and this commit.
           grep -qx "IMAGE_VERSION=\"\?${TAG#v}\"\?" evidence/os-release.txt \

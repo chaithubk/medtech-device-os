@@ -12,7 +12,7 @@ Releases come from `.github/workflows/release.yml`. Nobody tags by hand.
 | `prerelease` | `true` (default): next release candidate `vX.Y.Z-rc.N`. `false`: final `vX.Y.Z`, rebuilt and re-verified, not promoted from an rc |
 | `custom_version` | optional `X.Y.Z` override; must be greater than the last final release |
 
-Then approve the **Publish release** job when the run reaches it. The release notes are rendered from `.github/release-notes/release.md`: version, base Yocto release and commit, quick start, the changelog generated from Conventional Commit subjects since the last final release, the E2E evidence table, assets and verification.
+Then approve the **Publish release** job when the run reaches it. The release notes are rendered from `.github/release-notes/release.md`: version, base Yocto release and commit, quick start, the changelog generated from Conventional Commit subjects since the last final release, the E2E evidence table (on-device and device-to-cloud checks), assets and verification.
 
 ## What the pipeline enforces
 
@@ -29,7 +29,7 @@ Then approve the **Publish release** job when the run reaches it. The release no
    instead of starting a cold build near the 6 h limit: run Actions → Nightly on
    `main`, then retry. The release build stops at the first failed task (no `-k`).
 3. **Publish release:** waits for approval on the `release` environment, then:
-   - re-checks `SHA256SUMS` and requires passing E2E evidence and exactly one SBOM;
+   - re-checks `SHA256SUMS` and requires passing on-device and device-to-cloud evidence and exactly one SBOM;
    - creates an annotated tag on the exact commit that was built, only at publish time;
    - attests build provenance for the bundle, SBOM and manifest;
    - creates the release as a draft, attaches every asset, then publishes it.

@@ -7,6 +7,7 @@ Run by scripts/e2e-qemu.sh --cloud once the device is connected. Passes when:
   2. the cloud dashboard page shows that patient, fresh vitals and a risk level;
   3. with the cloud broker stopped, the bedside dashboard keeps updating, and the
      readings from the outage arrive in the cloud when it returns.
+Each result is added to --report, which evidence_report.py adds to its checks.
 """
 
 from __future__ import annotations
@@ -18,7 +19,9 @@ import subprocess
 import sys
 import time
 import urllib.request
-from typing import Any, Callable, Dict, List
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Callable, Dict, Iterator, List
 
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
@@ -43,6 +46,22 @@ def bedside_values(row: Dict[str, Any]) -> Dict[str, str]:
         "o2": f"{row['o2_sat']:.0f}",
         "temp": f"{row['temperature']:.1f}",
     }
+
+
+@contextmanager
+def check(report: Path, check_id: str) -> Iterator[List[str]]:
+    """Record the result of one check. The body adds its detail to the yielded list."""
+    detail: List[str] = []
+    result = "fail"
+    try:
+        yield detail
+        result = "pass"
+    except BaseException as exc:
+        detail[:] = [str(exc).removeprefix("[cloud] ") or type(exc).__name__]
+        raise
+    finally:
+        with report.open("a", encoding="utf-8") as out:
+            out.write(json.dumps({"id": check_id, "result": result, "detail": ", ".join(detail)}) + "\n")
 
 
 class Flow:
@@ -87,7 +106,7 @@ class Flow:
         print(f"[cloud] ok: {len(self.both())} readings have the same patient and values on both sides", flush=True)
 
 
-def check_page(url: str, screenshot: str) -> None:
+def check_page(url: str, screenshot: str) -> str:
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE") or None)
         page = browser.new_page(viewport={"width": 1280, "height": 900})
@@ -101,6 +120,7 @@ def check_page(url: str, screenshot: str) -> None:
             )
             text = {i: page.locator(f"#{i}").inner_text() for i in ("patientId", "hrValue", "bpValue", "riskLevel")}
             print(f"[cloud] ok: the cloud dashboard shows {text}", flush=True)
+            return f"{text['patientId']} HR {text['hrValue']} BP {text['bpValue']} risk {text['riskLevel']}"
         except PlaywrightError as exc:
             raise SystemExit(f"[cloud] FAIL: cloud dashboard: {str(exc).splitlines()[0]}") from exc
         finally:
@@ -114,26 +134,34 @@ def main() -> int:
     ap.add_argument("--cloud-url", default="http://127.0.0.1:3000")
     ap.add_argument("--timeout", type=int, default=180, help="Seconds for each step")
     ap.add_argument("--screenshot", required=True)
+    ap.add_argument("--report", required=True, type=Path, help="JSON lines file that gets one result per check")
     args = ap.parse_args()
 
     flow = Flow(args.device_url, args.cloud_url, args.timeout)
-    flow.wait(
-        "bedside readings and their prediction are in the cloud",
-        lambda: len(flow.both()) >= 2 and flow.prediction_matches(),
-    )
-    flow.compare_values()
-    check_page(args.cloud_url, args.screenshot)
+    with check(args.report, "readings") as detail:
+        flow.wait(
+            "bedside readings and their prediction are in the cloud",
+            lambda: len(flow.both()) >= 2 and flow.prediction_matches(),
+        )
+        flow.compare_values()
+        detail.append(f"{len(flow.both())} readings match on both sides")
+    with check(args.report, "dashboard") as detail:
+        detail.append(check_page(args.cloud_url, args.screenshot))
 
-    subprocess.run(["docker", "stop", CLOUD_BROKER], check=True, stdout=subprocess.DEVNULL)
-    before = set(flow.shown)
-    flow.wait("the bedside keeps updating without the cloud", lambda: len(flow.shown.keys() - before) >= 3)
-    # The first of these may have left before the broker stopped.
-    outage = sorted(flow.shown.keys() - before)[1:]
-    if flow.stored.keys() & set(outage):
-        raise SystemExit("[cloud] FAIL: the outage did not stop delivery, so it proves nothing")
-    subprocess.run(["docker", "start", CLOUD_BROKER], check=True, stdout=subprocess.DEVNULL)
-    flow.wait("readings from the outage arrive afterwards", lambda: set(outage) <= flow.stored.keys())
-    flow.compare_values()
+    with check(args.report, "outage") as detail:
+        subprocess.run(["docker", "stop", CLOUD_BROKER], check=True, stdout=subprocess.DEVNULL)
+        before = set(flow.shown)
+        flow.wait("the bedside keeps updating without the cloud", lambda: len(flow.shown.keys() - before) >= 3)
+        # The first of these may have left before the broker stopped.
+        outage = sorted(flow.shown.keys() - before)[1:]
+        if flow.stored.keys() & set(outage):
+            raise SystemExit("[cloud] FAIL: the outage did not stop delivery, so it proves nothing")
+        detail.append(f"{len(flow.shown.keys() - before)} new readings with the cloud broker stopped")
+    with check(args.report, "backlog") as detail:
+        subprocess.run(["docker", "start", CLOUD_BROKER], check=True, stdout=subprocess.DEVNULL)
+        flow.wait("readings from the outage arrive afterwards", lambda: set(outage) <= flow.stored.keys())
+        flow.compare_values()
+        detail.append(f"{len(flow.both())} readings match on both sides")
     return 0
 
 
