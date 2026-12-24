@@ -397,3 +397,65 @@ jobs:
           path: e2e-logs/
           retention-days: 30
           if-no-files-found: warn
+
+  cloud-e2e:
+    name: Device to cloud
+    # The image under test and the medtech-telemetry-cloud stack on one machine: the
+    # device's own vitals and predictions must reach the cloud dashboard.
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: chaithubk/medtech-telemetry-cloud
+          ref: 6ea60cf2a43343382141c6a657652cbb00c27262
+          path: medtech-telemetry-cloud
+
+      - name: Install QEMU
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-arm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install -r tests/e2e/requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Build the cloud image
+        run: docker build -q -t medtech-telemetry-cloud:candidate -f Dockerfile.api .
+        working-directory: medtech-telemetry-cloud
+
+      - name: Download image artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: qemu-image-medtech
+          path: artifacts
+
+      - name: Send device telemetry to the cloud dashboard
+        env:
+          CLOUD_IMAGE: medtech-telemetry-cloud:candidate
+        run: |
+          bash scripts/e2e-qemu.sh --cloud medtech-telemetry-cloud \
+            --bundle "artifacts/${CI_BUILD_IMAGE}-qemuarm64-bundle.tar.gz" \
+            --sums artifacts/SHA256SUMS \
+            --log-dir e2e-logs
+
+      # Includes cloud-dashboard.png: the cloud page showing the device's data.
+      - name: Upload logs and screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: device-to-cloud-${{ github.sha }}
+          path: e2e-logs/
+          retention-days: 30
+          if-no-files-found: warn

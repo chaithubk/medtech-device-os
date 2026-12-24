@@ -53,6 +53,7 @@ MEDTECH_SERVICES = " \
     medtech-vitals-publisher \
     medtech-edge-analytics \
     medtech-clinician-ui \
+    medtech-cloud-bridge \
 "
 
 IMAGE_INSTALL:append = " \

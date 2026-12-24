@@ -16,6 +16,7 @@ For the complete file-by-file index, see [index.md](index.md).
 
 - [Quick Start for Users](getting-started/quick-start-user.md)
 - [First Boot Setup](guides/first-boot-setup.md)
+- [Connect the Device to the Cloud](guides/connect-cloud.md)
 - [Dev and release image](guides/dev-vs-release-image.md)
 - [Deployment Troubleshooting](guides/deployment-troubleshooting.md)
 
@@ -34,6 +35,7 @@ For the complete file-by-file index, see [index.md](index.md).
 - [SBOM Strategy](guides/sbom-strategy.md)
 - [ADR-006 CI/CD and Release Pipeline](adr/ADR-006-cicd-release-pipeline.md)
 - [ADR-007 LiteRT Device Runtime](adr/ADR-007-litert-device-runtime.md)
+- [ADR-008 Cloud Bridge](adr/ADR-008-cloud-bridge.md)
 - [Releasing](../RELEASING.md)
 
 ## Documentation Standards
