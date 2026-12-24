@@ -4,7 +4,7 @@
 # and copies them into the top-level sbom/ directory for CI artifact upload.
 #
 # Prerequisites: a successful `bitbake core-image-medtech` run.
-# Standards:     SPDX 2.2 / ISO/IEC 40110, NTIA Minimum Elements
+# Standards:     SPDX 2.2 / ISO/IEC 5962:2021, NTIA Minimum Elements
 
 set -e
 
@@ -75,8 +75,8 @@ echo "=== SPDX SBOM ready ($TOTAL file(s)) ==="
 echo ""
 ls -lh "$OUTPUT_DIR/"
 echo ""
-echo "Standards compliance:"
-echo "  SPDX 2.2  / ISO/IEC 40110"
+echo "Formats and references:"
+echo "  SPDX 2.2  / ISO/IEC 5962:2021"
 echo "  NTIA Minimum Elements"
 echo ""
 echo "Compatible tooling:"

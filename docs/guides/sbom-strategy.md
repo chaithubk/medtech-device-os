@@ -60,7 +60,7 @@ With SPDX on:
 
 Generated SPDX output remains compatible with:
 
-- SPDX 2.2 / ISO/IEC 40110
+- SPDX 2.2 (standardised as ISO/IEC 5962:2021)
 - NTIA minimum SBOM elements
 - Trivy, Anchore, OWASP Dependency-Check, SPDX tooling
 

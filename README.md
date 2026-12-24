@@ -1,6 +1,6 @@
 # MedTech Device OS
 
-> **Disclaimer.** Educational project for learning and practising systems engineering, built on public standards (IEC 60601-1-8, HL7 FHIR, MQTT, Yocto, PhysioNet 2019, Synthea) with synthetic data only. Not a clinical device.
+> **Disclaimer.** Educational project for learning and practising systems engineering, built on public specifications (HL7 FHIR, MQTT, SPDX), open-source tools (Yocto, Synthea) and alarm concepts informed by IEC 60601-1-8, with synthetic data only. No conformity with any standard is claimed. Not a clinical device.
 
 Yocto (scarthgap 5.0 LTS) image for the MedTech reference device. `core-image-medtech`
 runs the vitals publisher, edge analytics, clinician dashboard and a device-local
