@@ -6,6 +6,9 @@ Inputs come from the e2e-qemu.sh log directory and the release artifact. Outputs
   evidence.html  self-contained page (dashboard screenshot embedded)
   evidence.png   screenshot of evidence.html, when Playwright is available
 
+With --cloud-log-dir, the results of e2e-qemu.sh --cloud are added to the same
+tables and count towards the overall result. A check without a result is "not run".
+
 Versions come from the shipped artifact and from the recipes at the build
 commit (the manifest's build_commit is the commit this job checked out).
 """
@@ -27,6 +30,15 @@ SERVICE_RECIPES = (
     ("Edge analytics", "yocto/meta-medtech/recipes-services/medtech-edge-analytics/medtech-edge-analytics_1.0.bb"),
     ("Clinician UI (web)", "yocto/meta-medtech/recipes-services/medtech-clinician-ui/medtech-clinician-ui_1.0.bb"),
     ("Telemetry contract", "yocto/meta-medtech/recipes-core/medtech-system/medtech-system.bb"),
+)
+
+CLOUD_CHECKS = (
+    ("connect", "Cloud: device connects to broker"),
+    ("readings", "Cloud: vitals and prediction arrive"),
+    ("dashboard", "Cloud: dashboard shows live patient data"),
+    ("outage", "Cloud: bedside keeps working in an outage"),
+    ("backlog", "Cloud: outage readings arrive afterwards"),
+    ("services", "Cloud: no device service failed or restarted"),
 )
 
 
@@ -107,10 +119,28 @@ def checks(report: Dict[str, Any], ui: Dict[str, Any], boot: Dict[str, Any]) -> 
     return rows
 
 
+def cloud_checks(path: Path) -> List[Tuple[str, str, str]]:
+    """(check, result, detail) rows from cloud-checks.jsonl."""
+    results: Dict[str, Tuple[str, str]] = {}
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            row = json.loads(line)
+            detail = " ".join(row["detail"].split()).replace("|", "/")[:200]
+            results[row["id"]] = (row["result"], detail)
+    return [(name, *results.get(check, ("not run", ""))) for check, name in CLOUD_CHECKS]
+
+
+def md_check(check: str, result: str, detail: str) -> str:
+    """Table row for GitHub; the result stays on one line."""
+    result = f"{'✅' if result == 'pass' else '❌'} {result}".replace(" ", "&nbsp;")
+    return f"| {check} | {result} | {detail} |"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--log-dir", required=True, type=Path)
     ap.add_argument("--manifest", type=Path, help="<image>-<machine>-manifest.json from the artifact")
+    ap.add_argument("--cloud-log-dir", type=Path, help="Log directory of e2e-qemu.sh --cloud for the same bundle")
     ap.add_argument("--repo-root", required=True, type=Path)
     ap.add_argument("--run-url", default=os.environ.get("E2E_RUN_URL", ""))
     ap.add_argument("--render-png", action="store_true", help="Screenshot evidence.html with Playwright")
@@ -125,6 +155,8 @@ def main() -> int:
     osrel = kv_file(log / "os-release.txt")
 
     rows = checks(report, ui, boot)
+    if args.cloud_log_dir:
+        rows += cloud_checks(args.cloud_log_dir / "cloud-checks.jsonl")
     overall = "PASS" if all(r[1] == "pass" for r in rows) else "FAIL"
     commit = manifest.get("build_commit") or manifest.get("commit") or os.environ.get("GITHUB_SHA", "?")
 
@@ -143,13 +175,16 @@ def main() -> int:
     if args.run_url:
         identity.append(("CI run", args.run_url))
     services = [(name, *recipe_pin(args.repo_root / rel)) for name, rel in SERVICE_RECIPES]
+    if args.cloud_log_dir:
+        cloud = load_json(args.cloud_log_dir / "cloud.json")
+        services.append(("Telemetry cloud (tested against, not in the image)", cloud.get("version", "?"), cloud.get("commit", "?")))
     layers = layer_pins(args.repo_root / "yocto/layers.lock")
 
     # Markdown
     md = [f"## QEMU E2E validation evidence: {overall}", "", "| | |", "|---|---|"]
     md += [f"| {k} | `{v}` |" for k, v in identity]
     md += ["", "| Check | Result | Detail |", "|---|---|---|"]
-    md += [f"| {c} | {'✅ pass' if r == 'pass' else '❌ ' + r} | {d} |" for c, r, d in rows]
+    md += [md_check(*row) for row in rows]
     md += ["", "| Component | Version | Commit |", "|---|---|---|"]
     md += [f"| {n} | {pv} | `{rev[:12]}` |" for n, pv, rev in services]
     md += [f"| Layer {n} | {br} | `{rev[:12]}` |" for n, br, rev in layers]
@@ -188,7 +223,7 @@ img{{width:100%;border:1px solid #d0d7de;margin-top:4px}}
 <h1>QEMU E2E validation evidence <span class="verdict">{overall}</span></h1>
 <h2>What was tested</h2>{table(["Field", "Value"], identity)}
 <h2>What was validated</h2><table class="checks"><thead><tr><th>Check</th><th>Result</th><th>Detail</th></tr></thead><tbody>{check_rows}</tbody></table>
-<h2>Components in this image</h2>{table(["Component", "Version", "Commit"], [(n, pv, rev[:12]) for n, pv, rev in services] + [(f"Layer {n}", br, rev[:12]) for n, br, rev in layers])}
+<h2>Components</h2>{table(["Component", "Version", "Commit"], [(n, pv, rev[:12]) for n, pv, rev in services] + [(f"Layer {n}", br, rev[:12]) for n, br, rev in layers])}
 <h2>Clinician dashboard, rendered in headless Chromium during the run</h2>{img}
 </body></html>
 """

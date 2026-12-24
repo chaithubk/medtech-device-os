@@ -20,7 +20,8 @@
 #   --cloud DIR           Deploy the medtech-telemetry-cloud checkout in DIR on this machine, connect
 #                         the device with scripts/connect-cloud.sh and run tests/e2e/cloud_flow.py
 #                         instead of the smoke checks. CLOUD_IMAGE names the image to deploy.
-#                         Replaces the cloud data of that checkout. No evidence.
+#                         Replaces the cloud data of that checkout. Writes cloud.json and
+#                         cloud-checks.jsonl, which evidence_report.py adds to the smoke evidence.
 #   --no-browser          Skip the headless Chromium dashboard check (tests/e2e/ui_browser_check.py).
 #
 # Requires: qemu-system-aarch64, python3 with tests/e2e/requirements.txt, curl, and
@@ -70,6 +71,7 @@ command -v qemu-system-aarch64 >/dev/null || die "qemu-system-aarch64 not instal
 mkdir -p "$LOG_DIR"
 LOG_DIR="$(cd "$LOG_DIR" && pwd)"
 CONSOLE_LOG="$LOG_DIR/console.log"
+rm -f "$LOG_DIR/cloud-checks.jsonl" "$LOG_DIR/cloud.json"
 WORK="$(mktemp -d)"
 QEMU_PID=""
 TAIL_PID=""
@@ -77,6 +79,12 @@ CHECKSUM_VERIFIED=false
 BOOT_S=""
 FAILED_UNITS=""
 MANIFEST="$(find "$(dirname "$BUNDLE")" -maxdepth 1 -name '*-manifest.json' | head -n 1)"
+
+# One result per line for tests/e2e/evidence_report.py --cloud-log-dir.
+cloud_check() {
+  python3 -c 'import json, sys; print(json.dumps(dict(zip(("id", "result", "detail"), sys.argv[1:]))))' \
+    "$1" "$2" "$3" >> "$LOG_DIR/cloud-checks.jsonl"
+}
 
 cleanup() {
   [[ -n "$TAIL_PID" ]] && kill "$TAIL_PID" 2>/dev/null || true
@@ -169,7 +177,11 @@ CMDS
   (cd "$CLOUD_DIR" && scripts/deploy.sh --device) > "$LOG_DIR/cloud-deploy.log" 2>&1 \
     || { tail -n 40 "$LOG_DIR/cloud-deploy.log"; die "cloud deploy failed"; }
 }
-if [[ -n "$CLOUD_DIR" ]]; then prepare_cloud; fi
+if [[ -n "$CLOUD_DIR" ]]; then
+  CLOUD_VERSION="$(git -C "$CLOUD_DIR" describe --tags --exact-match 2> /dev/null || echo unreleased)"
+  printf '{"version": "%s", "commit": "%s"}\n' "${CLOUD_VERSION#v}" "$(git -C "$CLOUD_DIR" rev-parse HEAD)" > "$LOG_DIR/cloud.json"
+  prepare_cloud
+fi
 
 # Record what was tested and what passed; runs on success and on failure.
 write_evidence() {
@@ -348,9 +360,11 @@ if [[ -n "$CLOUD_DIR" ]]; then
   done
   bash "$REPO_ROOT/scripts/connect-cloud.sh" "$CLOUD_DIR/device-access/device" --ssh-port "$SSH_PORT" --key "$WORK/ssh-key" \
     --known-hosts "$WORK/known_hosts" \
-    || die "could not connect the device to the cloud"
+    || { cloud_check connect fail "connect-cloud.sh failed"; die "could not connect the device to the cloud"; }
+  cloud_check connect pass "TLS, with the login that the cloud issued"
   python3 "$REPO_ROOT/tests/e2e/cloud_flow.py" --device-url "http://127.0.0.1:${HTTP_PORT}" \
-    --timeout "$CHECK_TIMEOUT" --screenshot "$LOG_DIR/cloud-dashboard.png" || FLOW_FAILED=1
+    --timeout "$CHECK_TIMEOUT" --screenshot "$LOG_DIR/cloud-dashboard.png" \
+    --report "$LOG_DIR/cloud-checks.jsonl" || FLOW_FAILED=1
   guest sudo journalctl -b --no-pager > "$LOG_DIR/device-journal.log" || true
   if [[ -n "${FLOW_FAILED:-}" ]]; then
     grep medtech-cloud-bridge "$LOG_DIR/device-journal.log" | tail -n 30 || true
@@ -358,13 +372,18 @@ if [[ -n "$CLOUD_DIR" ]]; then
   fi
   [[ -z "${FLOW_FAILED:-}" ]] || die "device data did not reach the cloud"
   FAILED_UNITS="$(guest systemctl list-units --failed --no-legend --plain)" || die "could not read the unit states"
-  [[ -z "$FAILED_UNITS" ]] || die "systemd units failed: $FAILED_UNITS"
+  [[ -z "$FAILED_UNITS" ]] || { cloud_check services fail "$FAILED_UNITS"; die "systemd units failed: $FAILED_UNITS"; }
   # The longest watchdog is 3 minutes: stay up past it, then no service may have restarted.
   log "Waiting until the device has been up for 200 s"
   guest 'while read -r up _ < /proc/uptime && [ "${up%.*}" -lt 200 ]; do sleep 5; done' || die "lost the device"
   RESTARTS="$(guest systemctl show -p Id,NRestarts mosquitto medtech-cloud-bridge medtech-vitals-publisher \
     medtech-edge-analytics medtech-clinician-ui)" || die "could not read the restart counts"
-  if grep -q 'NRestarts=[1-9]' <<< "$RESTARTS"; then echo "$RESTARTS"; die "a service restarted on its own"; fi
+  if grep -q 'NRestarts=[1-9]' <<< "$RESTARTS"; then
+    echo "$RESTARTS"
+    cloud_check services fail "$(tr '\n' ' ' <<< "$RESTARTS")"
+    die "a service restarted on its own"
+  fi
+  cloud_check services pass "up for more than 200 s"
   log "PASS: device to cloud"
   exit 0
 fi
