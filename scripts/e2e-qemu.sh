@@ -352,9 +352,19 @@ if [[ -n "$CLOUD_DIR" ]]; then
   python3 "$REPO_ROOT/tests/e2e/cloud_flow.py" --device-url "http://127.0.0.1:${HTTP_PORT}" \
     --timeout "$CHECK_TIMEOUT" --screenshot "$LOG_DIR/cloud-dashboard.png" || FLOW_FAILED=1
   guest sudo journalctl -b --no-pager > "$LOG_DIR/device-journal.log" || true
+  if [[ -n "${FLOW_FAILED:-}" ]]; then
+    grep medtech-cloud-bridge "$LOG_DIR/device-journal.log" | tail -n 30 || true
+    docker logs --tail 30 telemetry-mqtt 2>&1 || true
+  fi
   [[ -z "${FLOW_FAILED:-}" ]] || die "device data did not reach the cloud"
   FAILED_UNITS="$(guest systemctl list-units --failed --no-legend --plain)" || die "could not read the unit states"
   [[ -z "$FAILED_UNITS" ]] || die "systemd units failed: $FAILED_UNITS"
+  # The longest watchdog is 3 minutes: stay up past it, then no service may have restarted.
+  log "Waiting until the device has been up for 200 s"
+  guest 'while read -r up _ < /proc/uptime && [ "${up%.*}" -lt 200 ]; do sleep 5; done' || die "lost the device"
+  RESTARTS="$(guest systemctl show -p Id,NRestarts mosquitto medtech-cloud-bridge medtech-vitals-publisher \
+    medtech-edge-analytics medtech-clinician-ui)" || die "could not read the restart counts"
+  if grep -q 'NRestarts=[1-9]' <<< "$RESTARTS"; then echo "$RESTARTS"; die "a service restarted on its own"; fi
   log "PASS: device to cloud"
   exit 0
 fi
