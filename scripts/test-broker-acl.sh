@@ -81,10 +81,29 @@ expect deny  vitals-publisher medtech/predictions/sepsis
 expect allow edge-analytics   medtech/predictions/sepsis
 expect allow edge-analytics   medtech/predictions/status
 expect deny  edge-analytics   medtech/vitals/latest
+expect allow edge-analytics   medtech/alarms/state
+expect allow edge-analytics   medtech/alarms/events
+expect deny  edge-analytics   medtech/alarms/ack
 expect deny  clinician-ui     medtech/vitals/latest
 expect deny  clinician-ui     medtech/predictions/sepsis
+expect allow clinician-ui     medtech/alarms/ack
+expect deny  clinician-ui     medtech/alarms/state
+expect deny  clinician-ui     medtech/alarms/events
+expect deny  vitals-publisher medtech/alarms/state
+expect deny  cloud-bridge     medtech/alarms/ack
 expect deny  cloud-bridge     medtech/vitals/latest
 expect deny  cloud-bridge     medtech/predictions/sepsis
+
+# Edge must also receive acknowledgements and its own retained state.
+for topic in medtech/alarms/ack medtech/alarms/state; do
+  user=clinician-ui; [[ "$topic" == */state ]] && user=edge-analytics
+  mosquitto_pub -h 127.0.0.1 -p "$PORT" -u "$user" -P "$(pw "$user")" -t "$topic" -m "to-edge" -r -q 1
+  if [[ "$(mosquitto_sub -h 127.0.0.1 -p "$PORT" -u edge-analytics -P "$(pw edge-analytics)" -t "$topic" -C 1 -W 3 2>/dev/null)" == to-edge ]]; then
+    echo "ok   edge-analytics reads $topic"
+  else
+    echo "FAIL edge-analytics cannot read $topic"; fail=1
+  fi
+done
 
 if mosquitto_pub -h 127.0.0.1 -p "$PORT" -t medtech/vitals/latest -m anon -q 1 >/dev/null 2>&1; then
   echo "FAIL anonymous publish was accepted"; fail=1
