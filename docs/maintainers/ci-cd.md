@@ -49,7 +49,7 @@ Superseded PR runs are cancelled. Builds on `main` always finish so the cache is
    - the dashboard renders in Chromium.
 
    It uploads `qemu-e2e-evidence-<sha>` for 30 days.
-8. **Fault scenarios.** `scripts/e2e-qemu.sh --scenarios` boots the image again and runs `tests/e2e/device_scenarios.py` on the device: late broker, two patients, bad messages, a silent feed and an edge crash. The test files go into a copy of the rootfs, never into the artifact.
+8. **Fault scenarios.** `scripts/e2e-qemu.sh --scenarios` boots the image again and runs `tests/e2e/device_scenarios.py` on the device: late broker, two patients, bad messages, a silent feed, an edge crash, and the shipped publisher switched to its `critical` scenario until the screen shows HIGH risk. The test files go into a copy of the rootfs, never into the artifact.
 9. **Device to cloud.** `scripts/e2e-qemu.sh --cloud` connects the image to a medtech-telemetry-cloud release on the same machine. It uploads the logs and results as `device-to-cloud-<sha>` for 30 days.
 10. **Validation evidence.** Combines the results of 7 and 9 into one `evidence.md`, `.html` and `.png`, uploaded as `validation-evidence-<sha>`. The release notes use it, and a release does not publish unless every check in it passed.
 

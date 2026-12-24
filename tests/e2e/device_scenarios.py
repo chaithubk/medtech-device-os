@@ -5,12 +5,13 @@ scripts/e2e-qemu.sh --scenarios injects this file, a unit that starts it and a
 broker start delay into a copy of the rootfs; none of it ships. The broker only
 accepts on-device clients, so the faults have to be driven from the device.
 
-The publisher is stopped first and its account reused, so there is still one
-writer of medtech/vitals/latest. Results go to the serial console as
+The publisher is stopped while the script publishes with its account, so there is
+always one writer of medtech/vitals/latest. Results go to the serial console as
 "SCENARIO PASS|FAIL <name>" lines, ending with "SCENARIO DONE".
 """
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -26,6 +27,8 @@ PASSWORDS = "/var/lib/medtech/mqtt"
 PIN = "/usr/share/medtech/contracts/contract-pin.json"
 EDGE = "medtech-edge-analytics.service"
 PUBLISHER = "medtech-vitals-publisher.service"
+PUBLISHER_ENV = "/run/scenario-publisher.env"
+PUBLISHER_DROPIN = f"/run/systemd/system/{PUBLISHER}.d/scenario.conf"
 
 HEALTHY = {
     "hr": 78.0, "bp_sys": 121.0, "bp_dia": 79.0, "o2_sat": 98.0, "temperature": 36.9,
@@ -222,10 +225,50 @@ def publisher_returns(dev):
     )
 
 
+def publisher_shows(scenario, level):
+    """The screen state once it shows the real publisher's scenario at that risk level."""
+
+    def probe():
+        state = ui_state()
+        shown = (state["vitals"]["scenario"], state["prediction"].get("level"))
+        return state if shown == (scenario, level) else None
+
+    return wait_for(f"{scenario} vitals with {level} risk on screen", probe, 120)
+
+
+def high_risk(dev):
+    """The shipped publisher, edge and UI take a critical patient to HIGH on screen."""
+    shipped = publisher_shows("healthy", "LOW")["vitals"]["patient_id"]
+    patient = "high-risk"
+    # A later EnvironmentFile= wins over the shipped one. /run is gone after a reboot.
+    os.makedirs(os.path.dirname(PUBLISHER_DROPIN), exist_ok=True)
+    with open(PUBLISHER_ENV, "w", encoding="utf-8") as fh:
+        fh.write(f"SCENARIO=critical\nPATIENT_ID={patient}\n")
+    with open(PUBLISHER_DROPIN, "w", encoding="utf-8") as fh:
+        fh.write(f"[Service]\nEnvironmentFile={PUBLISHER_ENV}\n")
+    try:
+        systemctl("daemon-reload")
+        systemctl("restart", PUBLISHER)
+        state = publisher_shows("critical", "HIGH")
+        check(state["vitals"]["patient_id"] == patient, f"wrong patient on screen: {state['vitals']}")
+        check(state["vitals"]["sepsis_stage"] == "septic_shock", f"wrong stage on screen: {state['vitals']}")
+        check(int(state["prediction"]["risk"]) >= 70, f"HIGH with a low score: {state['prediction']}")
+        scored = [p for p in dev.predictions if p["patient_id"] == patient]
+        check(scored and all(p["risk_level"] == "HIGH" for p in scored), f"edge did not score HIGH: {scored}")
+    finally:
+        os.remove(PUBLISHER_DROPIN)
+        os.remove(PUBLISHER_ENV)
+        systemctl("daemon-reload")
+        systemctl("restart", PUBLISHER)
+    after = publisher_shows("healthy", "LOW")["vitals"]["patient_id"]
+    check(after == shipped, f"the shipped patient did not return: {after}")
+    return f"risk {state['prediction']['risk']}% on screen"
+
+
 def main():
     failed = False
     dev = None
-    for scenario in (late_broker, two_patients, bad_message, stale_feed, edge_crash, publisher_returns):
+    for scenario in (late_broker, two_patients, bad_message, stale_feed, edge_crash, publisher_returns, high_risk):
         try:
             dev = dev or Device()
             detail = scenario(dev)
