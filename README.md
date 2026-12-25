@@ -4,7 +4,7 @@
 
 Yocto (scarthgap 5.0 LTS) image for the MedTech reference device. `core-image-medtech`
 runs the vitals publisher, edge analytics, clinician dashboard and a device-local
-Mosquitto broker under systemd. Target: QEMU arm64 today, i.MX8MP-EVK in Stage 2.
+Mosquitto broker under systemd. Target: QEMU arm64 today, Raspberry Pi 4 in Stage 2.
 
 ```text
 vitals-publisher ──medtech/vitals/latest──► mosquitto ──► edge-analytics
