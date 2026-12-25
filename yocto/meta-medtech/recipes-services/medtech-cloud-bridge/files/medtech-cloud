@@ -6,7 +6,7 @@
 #   medtech-cloud status                 connected | connecting | off   (exit 0 | 1 | 3)
 #
 # Writes the configuration of medtech-cloud-bridge.service, a separate broker process
-# that reads two topics from the device broker and sends them out. It is not a bridge
+# that reads three topics from the device broker and sends them out. It is not a bridge
 # inside the device broker: mosquitto skips the ACL for its own bridges, so the cloud
 # end could publish vitals to the bedside display.
 set -eu
@@ -46,7 +46,8 @@ connect() {
 listener 0 /run/medtech-cloud-bridge/local.sock
 allow_anonymous false
 persistence false
-# About 14 hours of readings at one every 10 s (vitals and predictions).
+# About 14 hours of readings at one every 10 s (vitals and predictions);
+# alarm events are rare.
 max_queued_messages 10000
 log_dest stdout
 log_type error
@@ -62,6 +63,7 @@ remote_username cloud-bridge
 remote_password $local_password
 topic medtech/vitals/latest in 1
 topic medtech/predictions/sepsis in 1
+topic medtech/alarms/events in 1
 cleansession true
 notifications false
 try_private false
@@ -76,6 +78,7 @@ remote_password $password
 bridge_cafile /run/credentials/$UNIT/ca.crt
 topic medtech/vitals/latest out 1
 topic medtech/predictions/sepsis out 1
+topic medtech/alarms/events out 1
 cleansession false
 notifications false
 try_private false

@@ -91,6 +91,7 @@ expect deny  clinician-ui     medtech/alarms/state
 expect deny  clinician-ui     medtech/alarms/events
 expect deny  vitals-publisher medtech/alarms/state
 expect deny  cloud-bridge     medtech/alarms/ack
+expect deny  cloud-bridge     medtech/alarms/events
 expect deny  cloud-bridge     medtech/vitals/latest
 expect deny  cloud-bridge     medtech/predictions/sepsis
 
