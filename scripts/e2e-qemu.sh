@@ -301,7 +301,7 @@ units_started() {
     return
   fi
   for u in "${REQUIRED_UNITS[@]}"; do
-    sed 's/\x1b\[[0-9;]*m//g' "$CONSOLE_LOG" | grep -q "Started ${u}" || return 1
+    grep -q "Started ${u}" <(sed 's/\x1b\[[0-9;]*m//g' "$CONSOLE_LOG") || return 1
   done
 }
 
@@ -313,7 +313,7 @@ until units_started; do
   if (( SECONDS - BOOT_START > BOOT_TIMEOUT )); then
     kill "$TAIL_PID" 2>/dev/null || true
     for u in "${REQUIRED_UNITS[@]}"; do
-      sed 's/\x1b\[[0-9;]*m//g' "$CONSOLE_LOG" | grep -q "Started ${u}" || log "not started: ${u}"
+      grep -q "Started ${u}" <(sed 's/\x1b\[[0-9;]*m//g' "$CONSOLE_LOG") || log "not started: ${u}"
     done
     write_evidence
     die "MedTech services not started within ${BOOT_TIMEOUT}s"
