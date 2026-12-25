@@ -2,20 +2,19 @@ DESCRIPTION = "MedTech System Base - installs layout, users and base dependencie
 SUMMARY = "MedTech system base package"
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
-PV = "3.0.1"
+PV = "3.1.0"
 
 inherit systemd
 
-# medtech-telemetry-contract v3.0.1 tag: schemas identical to v3.0.0 (validity limits,
-# ADR 0002); adds the consumer version helper from ADR 0003.
-SRCREV = "4517f2be478d166bf314d0f5555289ca8cc9b065"
+# medtech-telemetry-contract v3.1.0 tag: adds the alarm state, event and ack schemas.
+SRCREV = "ddd42db074e551ee05deb379f9f77538ff0fd9a3"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-telemetry-contract.git;protocol=https;nobranch=1 \
     file://medtech-system.conf \
     file://medtech-contract-info \
     file://medtech-watchdog.conf \
 "
-VITALS_CONTRACT_VERSION = "v3.0.1"
+VITALS_CONTRACT_VERSION = "v3.1.0"
 VITALS_SCHEMA_FILE = "${VITALS_CONTRACT_VERSION}.json"
 
 # Runtime dependencies shared by all medtech services
@@ -33,6 +32,7 @@ do_install() {
     install -d ${D}/etc/medtech
     install -d ${D}${datadir}/medtech/contracts/vitals
     install -d ${D}${datadir}/medtech/contracts/predictions
+    install -d ${D}${datadir}/medtech/contracts/alarms
     install -d ${D}${bindir}
 
     # Install pinned telemetry contract schema and canonical link
@@ -58,6 +58,13 @@ do_install() {
     install -m 0644 ${S}/schemas/predictions/predictions.schema.json \
         ${S}/schemas/predictions/prediction-status.schema.json \
         ${D}${datadir}/medtech/contracts/predictions/
+
+    # Alarm contracts (medtech/alarms/*). Without them clinician-ui reports alarm
+    # monitoring as unavailable.
+    install -m 0644 ${S}/schemas/alarms/alarm-state.schema.json \
+        ${S}/schemas/alarms/alarm-event.schema.json \
+        ${S}/schemas/alarms/alarm-ack.schema.json \
+        ${D}${datadir}/medtech/contracts/alarms/
 
     # Install tmpfiles.d config to create /var/log/medtech at boot
     # (do NOT pre-create /var/volatile dirs — they must be empty in the image)
