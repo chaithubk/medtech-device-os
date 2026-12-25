@@ -27,6 +27,7 @@ STATUS = "medtech/predictions/status"
 PASSWORDS = "/var/lib/medtech/mqtt"
 PIN = "/usr/share/medtech/contracts/contract-pin.json"
 EDGE = "medtech-edge-analytics.service"
+UI = "medtech-clinician-ui.service"
 PUBLISHER = "medtech-vitals-publisher.service"
 PUBLISHER_ENV = "/run/scenario-publisher.env"
 PUBLISHER_DROPIN = f"/run/systemd/system/{PUBLISHER}.d/scenario.conf"
@@ -284,6 +285,14 @@ def edge_crash(dev):
     dev.score("edge-crash")
 
 
+def ui_hang(dev):
+    """A frozen dashboard is alive for systemd until the watchdog notices."""
+    restarts = unit(UI, "NRestarts")
+    systemctl("kill", "-s", "STOP", UI)
+    wait_for("the watchdog to restart the UI", lambda: unit(UI, "NRestarts") == restarts + 1, 180)
+    wait_for("the UI to answer again", lambda: ui_state()["status"], 120)
+
+
 def publisher_returns(dev):
     systemctl("start", PUBLISHER)
     ours = ("patient-", "bad-", "alarm-", "stale-", "edge-")
@@ -339,7 +348,7 @@ def main():
     failed = False
     dev = None
     scenarios = (
-        late_broker, two_patients, bad_message, alarms, stale_feed, edge_crash, publisher_returns, high_risk,
+        late_broker, two_patients, bad_message, alarms, stale_feed, edge_crash, ui_hang, publisher_returns, high_risk,
     )  # fmt: skip
     for scenario in scenarios:
         try:

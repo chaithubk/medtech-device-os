@@ -4,7 +4,12 @@ Wants=network-online.target mosquitto.service medtech-edge-analytics.service
 After=network-online.target mosquitto.service medtech-edge-analytics.service medtech-mqtt-provision.service
 
 [Service]
-Type=simple
+Type=notify
+NotifyAccess=main
+# WATCHDOG=1 while the HTTP server answers and the MQTT thread runs. A hung dashboard
+# stops pinging and systemd restarts it. Slow TCG boots get a long start timeout.
+WatchdogSec=30s
+TimeoutStartSec=120s
 Environment=MEDTECH_VITALS_SCHEMA=/usr/share/medtech/contracts/vitals/current.json
 EnvironmentFile=/etc/medtech/clinician-ui.env
 # Broker account: password delivered as a systemd credential, never in the image.
