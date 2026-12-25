@@ -8,9 +8,14 @@ topic write medtech/vitals/#
 user edge-analytics
 topic read medtech/vitals/latest
 topic write medtech/predictions/#
+# Edge also reads its own retained alarm state, to restore it after a restart.
+topic readwrite medtech/alarms/state
+topic write medtech/alarms/events
+topic read medtech/alarms/ack
 
 user clinician-ui
 topic read medtech/#
+topic write medtech/alarms/ack
 
 # medtech-cloud-bridge.service: sends these two topics to the cloud, writes nothing.
 user cloud-bridge
