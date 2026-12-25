@@ -76,6 +76,12 @@ Use [readme.md](readme.md) for the quick entry page.
 | [ADR-007](adr/ADR-007-litert-device-runtime.md) | LiteRT 2.5.0 from source replaces the TFLite 2.14 recipe |
 | [ADR-008](adr/ADR-008-cloud-bridge.md) | Separate one-way bridge sends telemetry to the cloud |
 
+### Design Proposals
+
+| File | Status |
+|---|---|
+| [Safe device updates](design/safe-device-updates.md) | Proposed, for later: install updates safely and go back if they fail |
+
 ### Learnings
 
 | File | Purpose |

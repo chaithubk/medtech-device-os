@@ -37,6 +37,7 @@ For the complete file-by-file index, see [index.md](index.md).
 - [ADR-006 CI/CD and Release Pipeline](adr/ADR-006-cicd-release-pipeline.md)
 - [ADR-007 LiteRT Device Runtime](adr/ADR-007-litert-device-runtime.md)
 - [ADR-008 Cloud Bridge](adr/ADR-008-cloud-bridge.md)
+- [Proposed: Safe Device Updates](design/safe-device-updates.md)
 - [Releasing](../RELEASING.md)
 
 ## Documentation Standards
