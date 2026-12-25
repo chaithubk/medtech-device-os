@@ -38,6 +38,7 @@ CLOUD_CHECKS = (
     ("dashboard", "Cloud: dashboard shows live patient data"),
     ("outage", "Cloud: bedside keeps working in an outage"),
     ("backlog", "Cloud: outage readings arrive afterwards"),
+    ("alarms", "Cloud: alarm history records a device alarm"),
     ("services", "Cloud: no device service failed or restarted"),
 )
 

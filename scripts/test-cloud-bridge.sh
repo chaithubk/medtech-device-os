@@ -83,12 +83,18 @@ pw() { cat "$WORK/mqtt/$1.pw"; }
 mosquitto_sub -h 127.0.0.1 -p "$PORT" -u clinician-ui -P "$(pw clinician-ui)" -t 'medtech/#' -W 12 > "$WORK/bedside.out" 2> /dev/null & SUB=$!
 sleep 3
 mosquitto_pub -h 127.0.0.1 -p "$PORT" -u vitals-publisher -P "$(pw vitals-publisher)" -q 1 -t medtech/vitals/latest -m reading-1
+mosquitto_pub -h 127.0.0.1 -p "$PORT" -u edge-analytics -P "$(pw edge-analytics)" -q 1 -t medtech/alarms/events -m event-1
+mosquitto_pub -h 127.0.0.1 -p "$PORT" -u clinician-ui -P "$(pw clinician-ui)" -q 1 -t medtech/alarms/ack -m ack-1
+sleep 1
 wait "$SUB" || true
 
 grep -q 'reading-1' "$WORK/rogue.log" || fail "the reading did not reach the cloud"
 echo "ok   a device reading reaches the cloud over TLS"
+grep -q 'event-1' "$WORK/rogue.log" || fail "the alarm event did not reach the cloud"
+if grep -q 'ack-1' "$WORK/rogue.log"; then fail "an acknowledgement request left the device"; fi
+echo "ok   an alarm event reaches the cloud, an acknowledgement request does not"
 grep -q '^injected' "$WORK/rogue.log" && grep -q "Received PUBLISH from .*cloud" "$WORK/bridge.log" || fail "the rogue cloud did not publish"
-[[ "$(cat "$WORK/bedside.out")" == reading-1 ]] || fail "the bedside bus carries: $(cat "$WORK/bedside.out")"
+[[ "$(sort "$WORK/bedside.out" | xargs)" == "ack-1 event-1 reading-1" ]] || fail "the bedside bus carries: $(cat "$WORK/bedside.out")"
 echo "ok   vitals published by the cloud end do not reach the device broker"
 
 device disconnect

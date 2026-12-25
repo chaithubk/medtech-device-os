@@ -14,8 +14,8 @@
 ## Context
 
 The device broker listens on loopback only, needs a login and enforces one writer per
-topic (`medtech.acl`). medtech-telemetry-cloud needs the vitals and predictions. Opening
-the device broker to the network would undo that, so the device has to send.
+topic (`medtech.acl`). medtech-telemetry-cloud needs the vitals, predictions and alarm
+events. Opening the device broker to the network would undo that, so the device has to send.
 
 mosquitto can bridge to another broker from its own configuration. Two properties rule
 that out for the broker the bedside display depends on:
@@ -32,7 +32,8 @@ that out for the broker the bedside display depends on:
 the image, with no network listener and two connections:
 
 - **in** from the device broker, as the account `cloud-bridge`, which may read
-  `medtech/vitals/latest` and `medtech/predictions/sepsis` and write nothing;
+  `medtech/vitals/latest`, `medtech/predictions/sepsis` and `medtech/alarms/events`
+  and write nothing;
 - **out** to the cloud broker over TLS with a login. The device trusts exactly the
   certificate it was given.
 

@@ -1,6 +1,6 @@
 # Connect the device to the cloud
 
-Sends the device's vitals and sepsis predictions to medtech-telemetry-cloud, with QEMU and the
+Sends the device's vitals, sepsis predictions and alarm events to medtech-telemetry-cloud, with QEMU and the
 cloud containers on the same machine. Off by default. Design: [ADR-008](../adr/ADR-008-cloud-bridge.md).
 
 You need SSH access to the device ([first boot setup](first-boot-setup.md)) and a
@@ -19,6 +19,10 @@ bash scripts/connect-cloud.sh ../medtech-telemetry-cloud/device-access/device --
 
 Then compare the patient and values on http://localhost:3000 (cloud) and
 http://localhost:8080 (bedside). The connection survives a reboot of the device.
+
+The cloud keeps the alarm events as a history. Alarms are still raised and acknowledged on the
+device only. This needs medtech-telemetry-cloud 3.0.0 or later. A device that was connected
+before the image forwarded alarm events needs step 3 again.
 
 Run QEMU on the machine that runs the containers, not inside the dev container: the device
 reaches the cloud as `10.0.2.2`, which is the loopback of whatever runs QEMU.
@@ -50,4 +54,4 @@ does not depend on the connection.
 ## Test
 
 `scripts/e2e-qemu.sh --cloud <medtech-telemetry-cloud>` boots a bundle, connects it and checks
-the readings, the cloud dashboard and an outage. CI runs it as **Device to cloud** on every image build.
+the readings, the cloud dashboard, an outage and the alarm history. CI runs it as **Device to cloud** on every image build.

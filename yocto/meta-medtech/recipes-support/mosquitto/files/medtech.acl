@@ -17,7 +17,8 @@ user clinician-ui
 topic read medtech/#
 topic write medtech/alarms/ack
 
-# medtech-cloud-bridge.service: sends these two topics to the cloud, writes nothing.
+# medtech-cloud-bridge.service: sends these topics to the cloud, writes nothing.
 user cloud-bridge
 topic read medtech/vitals/latest
 topic read medtech/predictions/sepsis
+topic read medtech/alarms/events

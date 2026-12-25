@@ -354,6 +354,26 @@ if [[ -n "$CLOUD_DIR" ]]; then
     ssh -n -i "$WORK/ssh-key" -p "$SSH_PORT" -o ConnectTimeout=20 -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
       -o UserKnownHostsFile="$WORK/known_hosts" medadmin@127.0.0.1 "$@" 2>> "$LOG_DIR/ssh.log"
   }
+  # The device raises "no vitals" on its own when the publisher stops. Both ends of that
+  # alarm must appear in the cloud's history.
+  alarm_history() {
+    local events="http://127.0.0.1:3000/api/v1/alarms/events?limit=20" before event
+    before="$(curl -fsS "$events" | jq 'map(.id) | max // 0')" \
+      || { cloud_check alarms fail "the cloud has no alarm history"; return 1; }
+    for event in RAISED ENDED; do
+      if [[ $event == RAISED ]]; then guest sudo systemctl stop medtech-vitals-publisher
+      else guest sudo systemctl start medtech-vitals-publisher; fi
+      for _ in $(seq 1 60); do
+        if curl -fsS "$events" | jq -e --argjson before "$before" --arg event "$event" \
+          'any(.[]; .id > $before and .event == $event and .condition == "VITALS_STALE")' > /dev/null; then continue 2; fi
+        sleep 1
+      done
+      cloud_check alarms fail "no $event event for VITALS_STALE in the cloud"
+      return 1
+    done
+    cloud_check alarms pass "VITALS_STALE raised and ended"
+    log "ok: the cloud's alarm history shows VITALS_STALE raised and ended"
+  }
   for _ in $(seq 1 24); do
     if guest true; then break; fi
     sleep 5
@@ -365,6 +385,7 @@ if [[ -n "$CLOUD_DIR" ]]; then
   python3 "$REPO_ROOT/tests/e2e/cloud_flow.py" --device-url "http://127.0.0.1:${HTTP_PORT}" \
     --timeout "$CHECK_TIMEOUT" --screenshot "$LOG_DIR/cloud-dashboard.png" \
     --report "$LOG_DIR/cloud-checks.jsonl" || FLOW_FAILED=1
+  [[ -n "${FLOW_FAILED:-}" ]] || alarm_history || FLOW_FAILED=1
   guest sudo journalctl -b --no-pager > "$LOG_DIR/device-journal.log" || true
   if [[ -n "${FLOW_FAILED:-}" ]]; then
     grep medtech-cloud-bridge "$LOG_DIR/device-journal.log" | tail -n 30 || true
