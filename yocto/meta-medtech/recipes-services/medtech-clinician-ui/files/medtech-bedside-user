@@ -1,0 +1,12 @@
+#!/bin/sh
+# Add a user who may acknowledge alarms on the bedside dashboard, or change a PIN. Run as root.
+#
+#   medtech-bedside-user <user code>     asks for the PIN; use a code such as nurse-01, never a name
+#
+# Only a salted hash of the PIN is stored. The dashboard restarts, because systemd
+# hands it the users file at start.
+set -eu
+
+cd /opt/medtech/clinician-ui
+python3 -B -m clinician_ui.auth "${1:-}" /var/lib/medtech/ui/users.json
+systemctl restart medtech-clinician-ui.service

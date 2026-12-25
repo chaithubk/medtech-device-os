@@ -1,0 +1,3 @@
+# Users who may acknowledge alarms. Created empty: the image has no default user.
+d /var/lib/medtech/ui 0700 root root -
+f /var/lib/medtech/ui/users.json 0600 root root - {}

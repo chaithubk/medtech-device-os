@@ -3,16 +3,18 @@ SUMMARY = "Python service that renders patient vitals to a browser over Server-S
 HOMEPAGE = "https://github.com/chaithubk/medtech-clinician-ui"
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
-# v3.5.0: shows the current alarms (matches medtech-platform docker-compose.yml).
-PV = "3.5.0"
+# v3.6.0: signed-in users can acknowledge alarms (matches medtech-platform docker-compose.yml).
+PV = "3.6.0"
 
 inherit systemd allarch
 
-SRCREV = "f2ecbd34e5fa2b51c50a0f623ac64d83d3f814b3"
+SRCREV = "3493f19356d891d7f9d79a1e2bd43f8dbf611bb1"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-clinician-ui.git;protocol=https;branch=main \
     file://clinician-ui.service \
     file://clinician-ui.env \
+    file://medtech-bedside-user \
+    file://medtech-clinician-ui.tmpfiles \
 "
 
 S = "${WORKDIR}/git"
@@ -21,11 +23,12 @@ S = "${WORKDIR}/git"
 do_configure[noexec] = "1"
 do_compile[noexec] = "1"
 
-# Same runtime set medtech-vitals-publisher already ships; adds no recipes to the image.
+# Adds no recipes to the image. python3-unixadmin holds getpass, used to add users.
 RDEPENDS:${PN} = " \
     python3 \
     python3-paho-mqtt \
     python3-fastjsonschema \
+    python3-unixadmin \
     medtech-system \
 "
 
@@ -42,11 +45,17 @@ do_install() {
 
     install -d ${D}${systemd_system_unitdir}
     install -m 0644 ${WORKDIR}/clinician-ui.service ${D}${systemd_system_unitdir}/medtech-clinician-ui.service
+
+    install -d ${D}${sbindir} ${D}${sysconfdir}/tmpfiles.d
+    install -m 0755 ${WORKDIR}/medtech-bedside-user ${D}${sbindir}/medtech-bedside-user
+    install -m 0644 ${WORKDIR}/medtech-clinician-ui.tmpfiles ${D}${sysconfdir}/tmpfiles.d/medtech-clinician-ui.conf
 }
 
 FILES:${PN} = " \
     /opt/medtech/clinician-ui \
     ${sysconfdir}/medtech/clinician-ui.env \
+    ${sysconfdir}/tmpfiles.d/medtech-clinician-ui.conf \
+    ${sbindir}/medtech-bedside-user \
     ${systemd_system_unitdir}/medtech-clinician-ui.service \
 "
 CONFFILES:${PN} = "${sysconfdir}/medtech/clinician-ui.env"
