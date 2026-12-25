@@ -17,12 +17,14 @@ import sys
 import time
 import traceback
 import urllib.request
+import uuid
 
 import paho.mqtt.client as mqtt
 
 VITALS = "medtech/vitals/latest"
 PREDICTIONS = "medtech/predictions/sepsis"
 STATUS = "medtech/predictions/status"
+ALARM_ACK = "medtech/alarms/ack"
 PASSWORDS = "/var/lib/medtech/mqtt"
 PIN = "/usr/share/medtech/contracts/contract-pin.json"
 EDGE = "medtech-edge-analytics.service"
@@ -134,6 +136,18 @@ class Device:
             self.send_raw(json.dumps(vital))
         return self.score_of(vital)
 
+    def acknowledge(self, alarm):
+        """Stands in for the UI, which cannot acknowledge yet; uses its broker account."""
+        request = {
+            "version": self.version,
+            "ack_id": uuid.uuid4().hex,
+            "alarm_id": alarm["alarm_id"],
+            "patient_id": alarm["patient_id"],
+            "actor_id": "scenario-user",
+            "timestamp_ms": int(time.time() * 1000),
+        }
+        self.reader.publish(ALARM_ACK, json.dumps(request), qos=1).wait_for_publish(10)
+
     def score_of(self, vital):
         def find():
             return [p for p in self.predictions if p["vitals_timestamp"] == vital["timestamp"]]
@@ -146,6 +160,14 @@ class Device:
 def ui_shows(patient):
     state = ui_state()
     return state if state["vitals"] and state["vitals"]["patient_id"] == patient else None
+
+
+def alarms_shown(patient):
+    """The patient's alarms on screen by label, or None while monitoring is unavailable."""
+    alarms = ui_state()["alarms"]
+    if not alarms["available"]:
+        return None
+    return {a["label"]: a for a in alarms["items"] if a["patient_id"] == patient}
 
 
 def late_broker(dev):
@@ -194,6 +216,36 @@ def bad_message(dev):
     check(state["global_error"] == "", f"error still shown: {state['global_error']}")
 
 
+def alarms(dev):
+    """Runs before stale_feed, which moves the sample clock ahead of edge's."""
+    patient, label = "alarm-spo2", "Oxygen level low"
+    dev.score(patient)
+    dev.send_raw(json.dumps(dev.vital(patient, SHOCK)))
+    dev.score(patient)
+    check(alarms_shown(patient) == {}, f"one bad sample raised an alarm: {alarms_shown(patient)}")
+    for _ in range(2):
+        dev.send_raw(json.dumps(dev.vital(patient, o2_sat=84.0)))
+    raised = wait_for("the alarm on screen", lambda: alarms_shown(patient))
+    check({k: a["state"] for k, a in raised.items()} == {label: "ACTIVE_UNACKED"}, f"wrong alarms: {raised}")
+
+    systemctl("kill", "-s", "KILL", EDGE)
+    wait_for("the last will", lambda: dev.status == "degraded", 30)
+    wait_for("systemd to bring edge back", lambda: dev.status == "ok", 120)
+    check(wait_for("the alarm after the crash", lambda: alarms_shown(patient)) == raised, "the crash changed the alarm")
+
+    dev.score(patient)
+    wait_for("the alarm to latch", lambda: alarms_shown(patient)[label]["state"] == "LATCHED_UNACKED")
+    dev.acknowledge(raised[label])
+    wait_for("the alarm to end", lambda: alarms_shown(patient) == {})
+
+    systemctl("kill", "-s", "STOP", EDGE)
+    try:
+        wait_for("alarm monitoring to be unavailable", lambda: not ui_state()["alarms"]["available"], 25)
+    finally:
+        systemctl("kill", "-s", "CONT", EDGE)
+    wait_for("alarm monitoring to return", lambda: ui_state()["alarms"]["available"], 120)
+
+
 def stale_feed(dev):
     fresh = dev.score("stale-feed", HEALTHY)
     for _ in range(3):
@@ -220,7 +272,7 @@ def edge_crash(dev):
 
 def publisher_returns(dev):
     systemctl("start", PUBLISHER)
-    ours = ("patient-", "bad-", "stale-", "edge-")
+    ours = ("patient-", "bad-", "alarm-", "stale-", "edge-")
     wait_for(
         "the real publisher on screen",
         lambda: not (s := ui_state())["vitals"]["patient_id"].startswith(ours) and s["prediction"]["available"],
@@ -258,6 +310,7 @@ def high_risk(dev):
         check(int(state["prediction"]["risk"]) >= 70, f"HIGH with a low score: {state['prediction']}")
         scored = [p for p in dev.predictions if p["patient_id"] == patient]
         check(scored and all(p["risk_level"] == "HIGH" for p in scored), f"edge did not score HIGH: {scored}")
+        wait_for("the sepsis alarm on screen", lambda: "Sepsis risk high" in alarms_shown(patient))
     finally:
         os.remove(PUBLISHER_DROPIN)
         os.remove(PUBLISHER_ENV)
@@ -271,7 +324,10 @@ def high_risk(dev):
 def main():
     failed = False
     dev = None
-    for scenario in (late_broker, two_patients, bad_message, stale_feed, edge_crash, publisher_returns, high_risk):
+    scenarios = (
+        late_broker, two_patients, bad_message, alarms, stale_feed, edge_crash, publisher_returns, high_risk,
+    )  # fmt: skip
+    for scenario in scenarios:
         try:
             dev = dev or Device()
             detail = scenario(dev)
