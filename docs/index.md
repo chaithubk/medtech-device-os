@@ -36,6 +36,7 @@ Use [readme.md](readme.md) for the quick entry page.
 |---|---|---|
 | [First Boot Setup](guides/first-boot-setup.md) | First-boot SSH onboarding for public images | Users |
 | [Connect to the Cloud](guides/connect-cloud.md) | Send device telemetry to medtech-telemetry-cloud | Users |
+| [Add Bedside Users](guides/bedside-users.md) | Let someone sign in and acknowledge alarms | Users |
 | [Dev and release image](guides/dev-vs-release-image.md) | Why there are two images, which to run, how to log in | Everyone |
 | [SSH Provisioning Guide](guides/ssh-provisioning.md) | Standard SSH setup and troubleshooting | Everyone |
 | [Advanced SSH Provisioning](guides/ssh-provisioning-advanced.md) | Implementation details and environment chain | Maintainers |

@@ -17,6 +17,7 @@ For the complete file-by-file index, see [index.md](index.md).
 - [Quick Start for Users](getting-started/quick-start-user.md)
 - [First Boot Setup](guides/first-boot-setup.md)
 - [Connect the Device to the Cloud](guides/connect-cloud.md)
+- [Add Bedside Users](guides/bedside-users.md)
 - [Dev and release image](guides/dev-vs-release-image.md)
 - [Deployment Troubleshooting](guides/deployment-troubleshooting.md)
 

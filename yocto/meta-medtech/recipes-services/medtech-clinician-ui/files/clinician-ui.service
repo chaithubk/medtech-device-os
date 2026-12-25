@@ -11,6 +11,9 @@ EnvironmentFile=/etc/medtech/clinician-ui.env
 LoadCredential=mqtt-password:/var/lib/medtech/mqtt/clinician-ui.pw
 Environment=MQTT_USERNAME=clinician-ui
 Environment=MQTT_PASSWORD_FILE=%d/mqtt-password
+# Who may acknowledge alarms: written by medtech-bedside-user, created empty by tmpfiles.d.
+LoadCredential=users:/var/lib/medtech/ui/users.json
+Environment=UI_USERS_FILE=%d/users
 WorkingDirectory=/opt/medtech/clinician-ui
 ExecStart=/usr/bin/python3 -m clinician_ui
 Restart=on-failure
