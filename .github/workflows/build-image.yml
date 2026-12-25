@@ -414,8 +414,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: chaithubk/medtech-telemetry-cloud
-          # medtech-telemetry-cloud#31, unreleased; pin v3.0.0 once it is out.
-          ref: 0cc9e1621c089777108052fab3c8fd4d2c62287d
+          ref: v3.0.0
           path: medtech-telemetry-cloud
 
       - name: Install QEMU
