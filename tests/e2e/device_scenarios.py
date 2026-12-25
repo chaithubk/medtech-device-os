@@ -16,15 +16,14 @@ import subprocess
 import sys
 import time
 import traceback
+import urllib.error
 import urllib.request
-import uuid
 
 import paho.mqtt.client as mqtt
 
 VITALS = "medtech/vitals/latest"
 PREDICTIONS = "medtech/predictions/sepsis"
 STATUS = "medtech/predictions/status"
-ALARM_ACK = "medtech/alarms/ack"
 PASSWORDS = "/var/lib/medtech/mqtt"
 PIN = "/usr/share/medtech/contracts/contract-pin.json"
 EDGE = "medtech-edge-analytics.service"
@@ -56,6 +55,25 @@ def say(line):
 def ui_state():
     with urllib.request.urlopen("http://127.0.0.1:8080/api/state", timeout=10) as resp:
         return json.loads(resp.read())
+
+
+class Bedside:
+    """A browser at the bedside: calls the UI like its page does and keeps the session cookie."""
+
+    def __init__(self):
+        self._open = urllib.request.build_opener(urllib.request.HTTPCookieProcessor()).open
+
+    def post(self, path, **body):
+        """Return the HTTP status."""
+        url, headers = f"http://127.0.0.1:8080{path}", {"Content-Type": "application/json"}
+        try:
+            with self._open(urllib.request.Request(url, json.dumps(body).encode(), headers), timeout=20) as resp:
+                return resp.status
+        except urllib.error.HTTPError as exc:
+            return exc.code
+
+    def acknowledge(self, alarm):
+        return self.post("/api/acknowledge", alarm_id=alarm["alarm_id"], patient_id=alarm["patient_id"])
 
 
 def systemctl(*args):
@@ -135,18 +153,6 @@ class Device:
             vital = self.vital(patient, base, **overrides)
             self.send_raw(json.dumps(vital))
         return self.score_of(vital)
-
-    def acknowledge(self, alarm):
-        """Stands in for the UI, which cannot acknowledge yet; uses its broker account."""
-        request = {
-            "version": self.version,
-            "ack_id": uuid.uuid4().hex,
-            "alarm_id": alarm["alarm_id"],
-            "patient_id": alarm["patient_id"],
-            "actor_id": "scenario-user",
-            "timestamp_ms": int(time.time() * 1000),
-        }
-        self.reader.publish(ALARM_ACK, json.dumps(request), qos=1).wait_for_publish(10)
 
     def score_of(self, vital):
         def find():
@@ -235,7 +241,15 @@ def alarms(dev):
 
     dev.score(patient)
     wait_for("the alarm to latch", lambda: alarms_shown(patient)[label]["state"] == "LATCHED_UNACKED")
-    dev.acknowledge(raised[label])
+    # As an operator does, with the PIN typed twice. This restarts the UI.
+    subprocess.run(
+        ["medtech-bedside-user", "nurse-01"], input="271828\n271828\n", text=True, check=True, capture_output=True
+    )
+    wait_for("the UI to show the alarm again", lambda: alarms_shown(patient))
+    bedside = Bedside()
+    check(bedside.acknowledge(raised[label]) == 401, "acknowledged without signing in")
+    check(bedside.post("/api/sign-in", user="nurse-01", pin="271828") == 200, "could not sign in")
+    check(bedside.acknowledge(raised[label]) == 200, "the UI refused to acknowledge")
     wait_for("the alarm to end", lambda: alarms_shown(patient) == {})
 
     systemctl("kill", "-s", "STOP", EDGE)
