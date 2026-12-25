@@ -27,8 +27,8 @@ device image built the interpreter from `tensorflow/tensorflow` v2.14
   (edge #61) and exports them through LiteRT (edge #63). The device was the last place
   where the interpreter came from the TensorFlow repository, so CI and the device ran
   different runtimes.
-- **No i.MX8MP hardware yet.** QEMU arm64 (ADR-004) is the only target. NPU delegates
-  are a Stage 2 hardware question and do not need to be settled now.
+- **No hardware yet.** QEMU arm64 (ADR-004) is the only target. The planned board, a
+  Raspberry Pi 4, has no NPU, so there is no NPU delegate to choose.
 
 ## Decision
 
@@ -128,10 +128,9 @@ GitHub issues and the CVE feeds for `litert` and `tensorflow-lite` at each versi
   is dead on the device and is removed there.
 - The first build of the recipe is a cold compile (`do_compile` 10m30s on the CI
   runner, PR #95); `main` warms the sstate cache afterwards (ADR-006).
-- LiteRT 2.x drops the legacy hardware delegates, including NXP's VX delegate. The
-  i.MX8MP NPU path (NXP eIQ TFLite + VX delegate, or a LiteRT NPU accelerator if NXP
-  ships one) is decided with the hardware and recorded as a separate SOUP decision.
-  CPU inference with LiteRT stays the reference path either way.
+- LiteRT 2.x drops the legacy hardware delegates. That does not affect the Raspberry
+  Pi 4, which runs the model on its CPU. A later board with an NPU would need a separate
+  SOUP decision.
 
 ## References
 

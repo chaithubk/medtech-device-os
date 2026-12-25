@@ -25,7 +25,7 @@ Medical devices deployed in clinical environments operate under a fundamentally 
 
 No general-purpose Linux distribution satisfies all five requirements simultaneously. Yocto Linux addresses all five: it produces a minimal, reproducible, auditable, read-only embedded image tailored precisely to the MedTech service stack.
 
-The **MedTech Device OS** is the hardened Yocto Linux image that runs the MedTech service stack — vitals publisher, edge analytics, clinician UI — as managed systemd units on a read-only rootfs, with automated SPDX 2.2 SBOM generation and a QEMU ARM64 CI validation pipeline that de-risks the software stack before committing to NXP i.MX8MP hardware.
+The **MedTech Device OS** is the hardened Yocto Linux image that runs the MedTech service stack — vitals publisher, edge analytics, clinician UI — as managed systemd units on a read-only rootfs, with automated SPDX 2.2 SBOM generation and a QEMU ARM64 CI validation pipeline that de-risks the software stack before moving to a Raspberry Pi 4.
 
 ### Strategic Value
 
@@ -99,7 +99,7 @@ The **MedTech Device OS** is the hardened Yocto Linux image that runs the MedTec
 - OTA (Over-The-Air) update infrastructure (planned for v3.x)
 - dm-verity runtime integrity enforcement (planned for v3.x pre-production)
 - Secure boot key provisioning
-- Hardware bring-up for NXP i.MX8MP (post-QEMU phase)
+- Hardware bring-up on a Raspberry Pi 4 (post-QEMU phase)
 
 ---
 
@@ -200,6 +200,6 @@ These standards and guidance documents are learning references. The concepts are
 
 ## 11. Open Questions
 
-1. When should dm-verity runtime integrity enforcement be added? (Pre-NXP hardware phase vs. first pilot deployment?)
+1. When should dm-verity runtime integrity enforcement be added? (Before the hardware phase vs. first pilot deployment?)
 2. Should the device OS support A/B partition updates for zero-downtime OTA in v3.x?
 3. Should `medtech-contract-info` be surfaced as a REST endpoint (e.g., port 8080) for biomed engineer device audit queries?

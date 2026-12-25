@@ -3,32 +3,33 @@
 | Field | Value |
 |---|---|
 | **ADR ID** | ADR-004 |
-| **Title** | Selection of QEMU ARM64 for Initial Software Validation Before NXP i.MX8MP Hardware |
+| **Title** | Selection of QEMU ARM64 for Initial Software Validation Before Raspberry Pi 4 Hardware |
 | **Status** | Accepted |
 | **Date** | 2026-05-13 |
 | **Deciders** | MedTech R&D, Systems Architect, Hardware Lead |
 | **Affected Repos** | `medtech-device-os` |
 | **Amended** | 2026-12-20: the on-device inference runtime is LiteRT ([ADR-007](ADR-007-litert-device-runtime.md)) |
+| **Amended** | 2026-12-25: the target board is the Raspberry Pi 4, a board anyone can buy. The decision to validate on QEMU first is unchanged |
 
 ---
 
 ## Context
 
-The MedTech device OS is being built for deployment on **NXP i.MX8MP**-class ARM64 hardware — a quad-core Cortex-A53 processor with integrated NPU, in a bedside device form factor. The Yocto build system (`meta-medtech`) produces an ARM64 Linux image.
+The MedTech device OS is being built for deployment on a **Raspberry Pi 4** — ARM64 hardware with a quad-core Cortex-A72 processor and no NPU. The Yocto build system (`meta-medtech`) produces an ARM64 Linux image.
 
 A fundamental program sequencing question arose early in the project:
 
-> **Should software stack development, CI/CD pipeline construction, and design verification testing proceed on physical NXP i.MX8MP hardware from day one?**
+> **Should software stack development, CI/CD pipeline construction, and design verification testing proceed on a physical Raspberry Pi 4 from day one?**
 
 Two options were evaluated:
 
 ### Option A: Physical Hardware Development from Day One
 
-Procure NXP i.MX8MP development boards (e.g., EVK) as the primary development and CI target. All Yocto builds, service integration, and inference latency tests run on real hardware.
+Buy Raspberry Pi 4 boards as the primary development and CI target. All Yocto builds, service integration, and inference latency tests run on real hardware.
 
 ### Option B: QEMU ARM64 Emulation for Initial Validation, Physical Hardware Later
 
-Use QEMU's `virt` machine with ARM64 CPU emulation as the primary CI and early validation target. Migrate to physical NXP i.MX8MP hardware in a subsequent phase when the software stack is stable and the hardware board bring-up team is ready.
+Use QEMU's `virt` machine with ARM64 CPU emulation as the primary CI and early validation target. Migrate to a physical Raspberry Pi 4 in a subsequent phase when the software stack is stable.
 
 ---
 
@@ -38,7 +39,7 @@ Use QEMU's `virt` machine with ARM64 CPU emulation as the primary CI and early v
 
 The Yocto image is built for `MACHINE = "qemuarm64"`, and CI validation runs boot and service integration tests using `runqemu`. All core software functionality — service startup, MQTT communication, LiteRT inference, systemd unit management, read-only rootfs — is validated in QEMU before any physical hardware is required.
 
-The transition to NXP i.MX8MP hardware is explicitly planned for a subsequent program phase and is tracked as a milestone in the device OS roadmap.
+The transition to the Raspberry Pi 4 is explicitly planned for a subsequent program phase and is tracked as a milestone in the device OS roadmap.
 
 ---
 
@@ -46,7 +47,7 @@ The transition to NXP i.MX8MP hardware is explicitly planned for a subsequent pr
 
 ### 1. De-Risk the Software Stack Before Hardware Commitment
 
-Physical NXP i.MX8MP development boards have a lead time of 8–16 weeks. More importantly, physical hardware introduces a second variable — board bring-up, BSP driver stability, hardware defects — on top of the software stack complexity. Attempting to debug a LiteRT inference latency regression on hardware while simultaneously troubleshooting a UART driver issue is a productivity and schedule risk.
+Physical hardware introduces a second variable — board bring-up, BSP driver stability, hardware defects — on top of the software stack complexity. Attempting to debug a LiteRT inference latency regression on hardware while simultaneously troubleshooting a UART driver issue is a productivity and schedule risk.
 
 QEMU allows the software team to develop, test, and validate the full application stack — vitals publisher, edge analytics, clinician UI, systemd units, read-only rootfs — completely independently of hardware availability and BSP maturity.
 
@@ -61,17 +62,17 @@ QEMU provides a **GitHub Actions-compatible, ephemeral, reproducible emulation e
 
 ### 3. Instruction Set Architectural Fidelity
 
-QEMU ARM64 emulates the ARMv8-A instruction set, which is the same ISA as the NXP i.MX8MP Cortex-A53 cores. This means:
-- Compiled ARM64 binaries run identically in QEMU and on hardware
+QEMU ARM64 emulates the ARMv8-A instruction set, which the Raspberry Pi 4 Cortex-A72 cores also implement. This means:
+- The same source and recipes run in QEMU and on hardware. The Pi image is built with its own CPU settings, because the Pi 4 lacks the optional ARMv8 crypto instructions
 - LiteRT inference produces identical numerical outputs
 - Yocto image configuration (rootfs layout, systemd unit behavior, read-only enforcement) is validated correctly
-- The only gap is hardware-specific peripherals (MIPI-DSI display, I2C sensors, NPU) — none of which are in scope for the current validation phase
+- The only gap is hardware-specific peripherals (MIPI-DSI display, I2C sensors) — none of which are in scope for the current validation phase
 
 ### 4. Program Cost and Resource Optimization
 
 Physical hardware development from day one requires:
-- Board procurement costs (NXP EVK: ~$300–500/unit; 3–5 units for parallel CI: $1,500–2,500)
-- Hardware bring-up engineering time (estimated 4–8 weeks for a stable BSP)
+- Buying a board for each parallel CI job
+- Time to get the image running on the board
 - Physical infrastructure (test rack, power, cables, KVM switches)
 - Board failure and replacement logistics
 
@@ -100,20 +101,20 @@ QEMU-based design verification evidence is:
 
 ### Negative
 
-- QEMU does not emulate NXP i.MX8MP-specific peripherals (I2C, MIPI-DSI, CAN bus, NPU)
-- QEMU ARM64 CPU performance is approximately 5–10× slower than physical Cortex-A53 — LiteRT latency benchmarks on QEMU are not representative of production hardware performance
-- Real-world memory and storage throughput characteristics differ from physical eMMC/LPDDR4
+- QEMU does not emulate Raspberry Pi 4 peripherals (I2C, MIPI-DSI)
+- QEMU ARM64 CPU performance is approximately 5–10× slower than physical ARM64 hardware — LiteRT latency benchmarks on QEMU are not representative of production hardware performance
+- Real-world memory and storage throughput characteristics differ from a physical SD card and LPDDR4 memory
 
 ### Neutral
 
-- Hardware-specific validation (NPU delegate, display, sensor drivers) is explicitly deferred to the NXP bring-up phase
-- The Yocto image configuration uses `MACHINE = "qemuarm64"` in CI; the production `MACHINE = "imx8mp-evk"` config is maintained in a separate layer and switched at the hardware bring-up milestone
+- Hardware-specific validation (display, sensor drivers) is explicitly deferred to the hardware phase
+- The Yocto image configuration uses `MACHINE = "qemuarm64"` in CI; a `raspberrypi4-64` machine config is added in the hardware phase
 
 ---
 
 ## QEMU Validation Scope vs. Hardware Validation Scope
 
-| Validation Area | QEMU ARM64 | Physical NXP i.MX8MP |
+| Validation Area | QEMU ARM64 | Physical Raspberry Pi 4 |
 |---|---|---|
 | Yocto image boot | ✅ | ✅ |
 | systemd service startup | ✅ | ✅ |
@@ -122,7 +123,6 @@ QEMU-based design verification evidence is:
 | Read-only rootfs enforcement | ✅ | ✅ |
 | SBOM generation | ✅ | ✅ |
 | LiteRT inference latency (< 100 ms) | ⚠️ (QEMU is slower; not representative) | ✅ (project target) |
-| NPU delegate acceleration | ❌ | ✅ (future phase) |
 | Display / MIPI-DSI | ❌ | ✅ (future phase) |
 | I2C hardware sensor input | ❌ | ✅ (future phase) |
 
@@ -132,8 +132,7 @@ QEMU-based design verification evidence is:
 
 | Alternative | Reason Rejected |
 |---|---|
-| Physical NXP EVK from day one | Hardware procurement lead time; BSP maturity risk; CI scalability cost; hardware failure disrupts development |
-| Raspberry Pi 4 (ARM64) as proxy hardware | Different SoC; no NXP BSP; inference latency numbers not transferable to i.MX8MP; creates false confidence in hardware-specific behavior |
+| Physical board from day one | Board support adds risk early; CI scalability cost; hardware failure disrupts development |
 | x86_64 Docker simulation only | Does not validate ARM64 instruction set compatibility; SIMD/NEON LiteRT paths untested; not valid design verification evidence for ARM64 device |
 | Cross-compilation testing only (no emulation) | Does not validate runtime behavior; systemd unit management, rootfs layout, and service communication cannot be tested without a running OS |
 
@@ -147,7 +146,7 @@ These standards and guidance documents are learning references. The concepts are
 |---|---|
 | **IEC 62304:2015 §5.6** | Informs the integration testing practice. This ADR records the test environment and the gaps between QEMU and hardware. |
 | **ISO 14971:2019 (verification of risk control measures)** | QEMU CI provides a reproducible verification environment for risk controls (e.g., "service restarts within 30 seconds after crash"). |
-| **IEC 60601-1-8 (Ed. 2.2, 2006+AMD1:2012+AMD2:2020)** | Clause 6.4 is titled "Disclosure of delays". The < 100 ms inference latency is a project target, not a value from the standard. QEMU timings do not represent hardware, so the target is checked on the NXP i.MX8MP. |
+| **IEC 60601-1-8 (Ed. 2.2, 2006+AMD1:2012+AMD2:2020)** | Clause 6.4 is titled "Disclosure of delays". The < 100 ms inference latency is a project target, not a value from the standard. QEMU timings do not represent hardware, so the target is checked on the Raspberry Pi 4. |
 | **FDA Software Premarket Guidance (2023)** | Informs the habit of recording which tests run on QEMU and which wait for hardware. |
 
 ---
@@ -155,8 +154,8 @@ These standards and guidance documents are learning references. The concepts are
 ## Review Date
 
 This decision expires and must be revisited when:
-- NXP i.MX8MP EVK hardware is available and BSP is stable in the Yocto layer
+- The image boots on a Raspberry Pi 4
 - Measured inference latency on physical hardware is needed before stating the alarm delay
-- NPU delegate integration begins
+- The target changes to a board with an NPU
 
 At that milestone, this ADR transitions from "Accepted" to "Superseded" and a new ADR documents the hardware validation strategy.

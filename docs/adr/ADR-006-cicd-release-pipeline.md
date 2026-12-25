@@ -50,7 +50,7 @@ runners only: 4 vCPU, no KVM, a 6 h job limit, and a 10 GB Actions cache evicted
 |---|---|
 | Releases need a warm cache | The release build fails at setup if nothing was restored (`require_warm_cache`), instead of starting a cold build. Run Actions → Nightly, then retry |
 | A failing release build runs on past the first error | Release builds run without `-k` (`keep_going: false`); CI and nightly keep `-k` to surface every failure |
-| QEMU TCG is slow (about 5 min) and emulates arm64, not the board | E2E checks use functional assertions with generous timeouts, not timing. Hardware evidence comes from the i.MX8MP-EVK in Stage 2 |
+| QEMU TCG is slow (about 5 min) and emulates arm64, not the board | E2E checks use functional assertions with generous timeouts, not timing. Hardware evidence comes from the Raspberry Pi 4 in Stage 2 |
 
 ## References
 
