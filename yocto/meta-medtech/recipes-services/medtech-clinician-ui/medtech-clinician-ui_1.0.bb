@@ -3,12 +3,12 @@ SUMMARY = "Python service that renders patient vitals to a browser over Server-S
 HOMEPAGE = "https://github.com/chaithubk/medtech-clinician-ui"
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
-# v3.4.0: risk only for the patient on screen, bad payloads dropped (matches medtech-platform docker-compose.yml).
-PV = "3.4.0"
+# v3.5.0: shows the current alarms (matches medtech-platform docker-compose.yml).
+PV = "3.5.0"
 
 inherit systemd allarch
 
-SRCREV = "14abd9bae94f82e35ea7187c2f8d4453da4721bd"
+SRCREV = "f2ecbd34e5fa2b51c50a0f623ac64d83d3f814b3"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-clinician-ui.git;protocol=https;branch=main \
     file://clinician-ui.service \
