@@ -29,8 +29,8 @@ for stats_root in "$BUILD_DIR"/tmp/buildstats/*/; do
   [[ -d "$stats_root" ]] || continue
   for pf_dir in "$stats_root"*/; do
     [[ -d "$pf_dir" ]] || continue
-    if find "$pf_dir" -maxdepth 1 -type f -name 'do_*' \
-         ! -name '*_setscene' ! -name 'do_rm_work*' ! -name 'do_build' | grep -q .; then
+    if [[ -n "$(find "$pf_dir" -maxdepth 1 -type f -name 'do_*' \
+         ! -name '*_setscene' ! -name 'do_rm_work*' ! -name 'do_build' -print -quit)" ]]; then
       pf="$(basename "$pf_dir")"
       pn="$(echo "$pf" | sed -E 's/-[^-]+-r[0-9][0-9.]*$//')"
       built["$pn"]=1

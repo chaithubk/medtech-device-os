@@ -103,8 +103,11 @@ if [[ -z "$ROOTFS_MANIFEST" ]]; then
   exit 1
 fi
 DEV_ONLY_PACKAGES_RE='^(mosquitto-clients|systemd-analyze|gdb|gdbserver|strace) '
-DEV_LEAKS="$(tar -xzOf "$ARCHIVE_PATH" "$ROOTFS_MANIFEST" | grep -E "$DEV_ONLY_PACKAGES_RE" || true)"
-if ! tar -xzOf "$ARCHIVE_PATH" "$ROOTFS_MANIFEST" | grep -Eq '^firstboot-ssh-setup '; then
+# Read once into a variable: "tar | grep -q" fails under pipefail when grep finds its
+# match and exits before tar has finished writing.
+ROOTFS_PKGS="$(tar -xzOf "$ARCHIVE_PATH" "$ROOTFS_MANIFEST")"
+DEV_LEAKS="$(grep -E "$DEV_ONLY_PACKAGES_RE" <<< "$ROOTFS_PKGS" || true)"
+if ! grep -Eq '^firstboot-ssh-setup ' <<< "$ROOTFS_PKGS"; then
   DEV_LEAKS="${DEV_LEAKS:+$DEV_LEAKS
 }firstboot-ssh-setup missing (dev image access policy)"
 fi
@@ -115,7 +118,6 @@ if [[ -n "$DEV_LEAKS" ]]; then
 fi
 
 # ML runtime is LiteRT only (docs/adr/ADR-007-litert-device-runtime.md).
-ROOTFS_PKGS="$(tar -xzOf "$ARCHIVE_PATH" "$ROOTFS_MANIFEST")"
 if ! grep -Eq '^python3-ai-edge-litert ' <<< "$ROOTFS_PKGS"; then
   echo "Error: release rootfs does not contain the LiteRT runtime (python3-ai-edge-litert)." >&2
   exit 1
