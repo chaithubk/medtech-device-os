@@ -49,6 +49,7 @@ Use [readme.md](readme.md) for the quick entry page.
 | [Recipe Authoring Guide](guides/recipes.md) | Recipe structure, conventions, and examples | Recipe authors |
 | [Layer Structure Reference](reference/layer-structure.md) | Layout and conventions for the custom layer | Developers |
 | [Architecture Reference](reference/architecture-reference.md) | Runtime architecture and service dependencies | Developers/Architects |
+| [Board Options](reference/board-options.md) | Which boards are tested, planned or considered | Everyone |
 
 ### Operations and Compliance
 
