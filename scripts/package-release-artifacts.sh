@@ -8,30 +8,6 @@ log() {
   printf '[package] %s\n' "$*" >&2
 }
 
-run_with_heartbeat() {
-  local label="$1"
-  shift
-
-  local heartbeat_seconds="${PACKAGE_HEARTBEAT_SECONDS:-30}"
-  local started_at
-  started_at="$(date +%s)"
-
-  "$@" &
-  local cmd_pid=$!
-
-  # Emit periodic progress so CI logs do not look stuck during large checksum/tar work.
-  while kill -0 "$cmd_pid" 2>/dev/null; do
-    sleep "$heartbeat_seconds"
-    if kill -0 "$cmd_pid" 2>/dev/null; then
-      local now
-      now="$(date +%s)"
-      log "$label still running (elapsed $((now - started_at))s)"
-    fi
-  done
-
-  wait "$cmd_pid"
-}
-
 usage() {
   cat <<'EOF'
 Usage:
@@ -313,13 +289,13 @@ du -sh "$PAYLOAD_DIR" | awk '{print "Payload size     : " $1}'
 
 ARCHIVE_PATH="$OUTPUT_DIR/$ARCHIVE_NAME"
 log "Creating archive: $ARCHIVE_PATH"
-run_with_heartbeat "archive creation" tar -C "$BUNDLE_ROOT" -I "gzip -${GZIP_LEVEL}" -cf "$ARCHIVE_PATH" payload
+tar -C "$BUNDLE_ROOT" -I "gzip -${GZIP_LEVEL}" -cf "$ARCHIVE_PATH" payload
 du -sh "$ARCHIVE_PATH" | awk '{print "Archive size     : " $1}'
 
 (
   cd "$OUTPUT_DIR"
   log "Computing archive checksums"
-  run_with_heartbeat "checksum generation" sha256sum "$(basename "$ARCHIVE_PATH")" "$(basename "$MANIFEST_JSON")" > SHA256SUMS
+  sha256sum "$(basename "$ARCHIVE_PATH")" "$(basename "$MANIFEST_JSON")" > SHA256SUMS
 )
 
 echo "=== Release bundle created ==="
