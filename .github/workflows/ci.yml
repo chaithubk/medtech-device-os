@@ -177,9 +177,8 @@ jobs:
 
   image:
     name: Image build
-    needs:
-      - detect-changes
-      - static
+    # Does not wait for the static checks: CI Status needs both, so nothing merges early.
+    needs: detect-changes
     if: needs.detect-changes.outputs.build_mode == 'image'
     uses: ./.github/workflows/build-image.yml
     with:
