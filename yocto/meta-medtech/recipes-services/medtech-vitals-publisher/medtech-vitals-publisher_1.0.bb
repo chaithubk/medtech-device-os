@@ -8,7 +8,7 @@ PV = "2.5.0"
 inherit systemd
 
 # Candidate: medtech-vitals-publisher PR 65, no schema copy in the service repo.
-SRCREV = "97355b42a050dc257d28abe63fce974f019dff67"
+SRCREV = "58482a6bf76bd1b8f8f9f1521b200e7e022b6cfd"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-vitals-publisher.git;protocol=https;branch=refactor/contract-schema-source \
     file://vitals-publisher.service \

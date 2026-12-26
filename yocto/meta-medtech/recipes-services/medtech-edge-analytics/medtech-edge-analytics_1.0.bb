@@ -6,9 +6,9 @@ PV = "2.11.0"
 inherit systemd
 
 # v2.11.0: sepsis model v6. The model and src/ must come from the same commit.
-SRCREV = "7a116fedbd147a2e8b2f3d4b862f9e2ecfd1ff42"
+SRCREV = "c0479c349c42b0a324fe9fed376fa51561147a49"
 SRC_URI = " \
-    git://github.com/chaithubk/medtech-edge-analytics.git;protocol=https;branch=main \
+    git://github.com/chaithubk/medtech-edge-analytics.git;protocol=https;branch=refactor/contract-schema-source \
     file://medtech-edge-analytics.service \
     file://edge-analytics.env \
 "
@@ -21,7 +21,6 @@ RDEPENDS:${PN} = " \
     python3-fastjsonschema \
     python3-numpy \
     python3-paho-mqtt \
-    python3-pyyaml \
     python3-ai-edge-litert \
     medtech-system \
 "

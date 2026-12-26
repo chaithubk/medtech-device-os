@@ -8,9 +8,9 @@ PV = "3.7.0"
 
 inherit systemd allarch
 
-SRCREV = "dc24ef23771f8b752ee78b7925ba765e3d0e35f7"
+SRCREV = "21a2f1131af63e3063b501494f602a1b3e2c987f"
 SRC_URI = " \
-    git://github.com/chaithubk/medtech-clinician-ui.git;protocol=https;branch=main \
+    git://github.com/chaithubk/medtech-clinician-ui.git;protocol=https;branch=refactor/contract-schema-source \
     file://clinician-ui.service \
     file://clinician-ui.env \
     file://medtech-bedside-user \
