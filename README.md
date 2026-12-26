@@ -1,6 +1,6 @@
 # MedTech Device OS
 
-> **Disclaimer.** Educational project for learning and practising systems engineering, built on public specifications (HL7 FHIR, MQTT, SPDX), open-source tools (Yocto, Synthea) and alarm concepts informed by IEC 60601-1-8, with synthetic data only. No conformity with any standard is claimed. Not a clinical device.
+> **Disclaimer.** Educational project for learning and practising systems engineering, built on public specifications (HL7 FHIR, MQTT, SPDX), open-source tools (Yocto, Synthea) and alarm concepts informed by IEC 60601-1-8. All vitals on the device are synthetic. The sepsis model in the image is trained offline on [public, de-identified patient records](https://github.com/chaithubk/medtech-edge-analytics/blob/main/docs/real-patient-evaluation.md). No conformity with any standard is claimed. Not a clinical device.
 
 Yocto (scarthgap 5.0 LTS) image for the MedTech reference device. `core-image-medtech`
 runs the vitals publisher, edge analytics, clinician dashboard and a device-local
@@ -69,3 +69,5 @@ Layer revisions are pinned in [`yocto/layers.lock`](yocto/layers.lock). Details:
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
+
+Sepsis model training data: contains information from [Early Prediction of Sepsis from Clinical Data: The PhysioNet/Computing in Cardiology Challenge 2019](https://physionet.org/content/challenge-2019/1.0.0/), which is made available under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/). [Terms and full credit](https://github.com/chaithubk/medtech-edge-analytics/blob/main/docs/real-patient-evaluation.md#data-terms-and-credit).
