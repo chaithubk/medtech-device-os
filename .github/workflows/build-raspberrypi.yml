@@ -1,0 +1,191 @@
+name: Raspberry Pi image
+
+# Builds and packages core-image-medtech for the Raspberry Pi 4. The machine shares the
+# QEMU CPU tune, so nearly all packages come from the QEMU sstate cache. Only the kernel,
+# boot files and SD card tools are its own, and those have a small cache here.
+#
+# Callers: build-all-targets.yml (PRs with the build-all-targets label), nightly.yml
+# (keeps the cache warm), release.yml. Can also be started by hand.
+# The image is built and its contents checked, not booted: there is no Pi in CI.
+on:
+  workflow_call:
+    inputs:
+      image_version:
+        description: Version stamped into the image (release builds only)
+        required: false
+        default: ''
+        type: string
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CI_BUILD_IMAGE: core-image-medtech
+  MACHINE_NAME: medtech-raspberrypi4-64
+  OUTPUT_NAME: core-image-medtech-raspberrypi4-64
+  GIT_TERMINAL_PROMPT: "0"
+
+jobs:
+  build:
+    name: Raspberry Pi image build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      actions: read   # cache usage for the runner footprint report
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Record job start
+        run: bash scripts/ci-runner-telemetry.sh mark start
+
+      - name: Yocto setup (host tools, layers, build dir, sstate restore)
+        id: setup
+        uses: ./.github/actions/yocto-setup
+        with:
+          spdx_enabled: 'true'
+          vigiles_enabled: 'false'
+          buildhistory_enabled: 'false'
+
+      - name: Require a warm sstate cache
+        if: inputs.image_version != '' && steps.setup.outputs.cache_hit_key == ''
+        run: |
+          echo "::error::No sstate cache was restored, so this would be a cold build close to the 6 h job limit. Run Actions -> Nightly (manual) on main, then retry."
+          exit 1
+
+      - name: Restore Raspberry Pi sstate
+        # Separate directory, used as a read-only mirror, so the two caches never mix.
+        uses: actions/cache/restore@v4
+        with:
+          path: yocto/sstate-raspberrypi
+          key: raspberrypi-sstate-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: raspberrypi-sstate-v1-
+
+      - name: Add the Raspberry Pi layer and settings
+        env:
+          IMAGE_VERSION_INPUT: ${{ inputs.image_version }}
+        run: |
+          mkdir -p yocto/sstate-raspberrypi
+          echo "Restored Raspberry Pi sstate: $(du -sh yocto/sstate-raspberrypi | cut -f1)"
+          LAYERS_LOCK=yocto/layers-raspberrypi.lock bash scripts/clone-with-retry.sh
+          # shellcheck disable=SC2016  # ${TOPDIR} is expanded by bitbake
+          echo 'BBLAYERS += "${TOPDIR}/../meta-raspberrypi"' >> yocto/build/conf/bblayers.conf
+          {
+            cat "yocto/conf/raspberrypi4.conf"
+            # Never bake an admin SSH key into a CI image.
+            echo 'MEDTECH_ADMIN_AUTHORIZED_KEY = ""'
+            echo 'MEDTECH_ADMIN_KEY_FILE = "/nonexistent/medtech-admin-key.pub"'
+            echo "MEDTECH_BUILD_ID = \"${GITHUB_SHA:0:12}\""
+            echo "SSTATE_MIRRORS = \"file://.* file://${GITHUB_WORKSPACE}/yocto/sstate-raspberrypi/PATH\""
+          } >> yocto/build/conf/local.conf
+          if [[ -n "${IMAGE_VERSION_INPUT}" ]]; then
+            [[ "${IMAGE_VERSION_INPUT}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] \
+              || { echo "::error::Invalid image_version: ${IMAGE_VERSION_INPUT}"; exit 2; }
+            echo "MEDTECH_IMAGE_VERSION = \"${IMAGE_VERSION_INPUT}\"" >> yocto/build/conf/local.conf
+          fi
+          bash scripts/ci-runner-telemetry.sh mark setup
+
+      - name: Yocto preflight (parse and fetch MedTech sources)
+        # The kernel is not fetched here: cloning it takes about 10 minutes and is not
+        # needed when the kernel comes from the cache.
+        run: |
+          cd yocto/build
+          source ../poky/oe-init-build-env . > /dev/null 2>&1
+          set -o pipefail
+          bitbake -c fetch \
+            medtech-system \
+            medtech-vitals-publisher \
+            medtech-edge-analytics \
+            medtech-clinician-ui 2>&1 | tee build.log
+
+      - name: Build image
+        timeout-minutes: 320
+        run: |
+          bash scripts/ci-runner-telemetry.sh mark preflight
+          cd yocto/build
+          source ../poky/oe-init-build-env . > /dev/null 2>&1
+          set -o pipefail
+          bitbake -k "${CI_BUILD_IMAGE}" 2>&1 | tee -a build.log
+
+      - name: Failure forensics
+        if: failure()
+        uses: ./.github/actions/yocto-failure-forensics
+
+      - name: Build timing report
+        if: always()
+        run: |
+          bash scripts/ci-runner-telemetry.sh mark bitbake
+          bash scripts/ci-runner-telemetry.sh sizes
+          bash scripts/ci-buildstats-report.sh yocto/build 25 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Collect Raspberry Pi sstate
+        # Everything this build used that the QEMU cache did not provide. Saved from main
+        # only, never by PRs or releases, and only when something new was built.
+        id: sstate
+        if: github.ref == 'refs/heads/main' && inputs.image_version == ''
+        run: |
+          set -euo pipefail
+          NEW="$RUNNER_TEMP/sstate-raspberrypi"
+          mkdir -p "$NEW"
+          (cd yocto/sstate-cache && find . -name 'sstate:*' ! -type d | sed 's#^\./##' | sort) \
+            | comm -23 - "$RUNNER_TEMP/sstate-restored.txt" > "$RUNNER_TEMP/raspberrypi.txt"
+          rsync -aL --files-from="$RUNNER_TEMP/raspberrypi.txt" yocto/sstate-cache/ "$NEW/"
+          changed=false
+          while read -r f; do
+            [[ -e "yocto/sstate-raspberrypi/$f" ]] || { changed=true; break; }
+          done < "$RUNNER_TEMP/raspberrypi.txt"
+          rm -rf yocto/sstate-raspberrypi
+          mv "$NEW" yocto/sstate-raspberrypi
+          echo "changed=${changed}" | tee -a "$GITHUB_OUTPUT"
+          echo "Raspberry Pi sstate: $(du -sh yocto/sstate-raspberrypi | cut -f1), $(wc -l < "$RUNNER_TEMP/raspberrypi.txt") objects"
+
+      - name: Save Raspberry Pi sstate
+        if: steps.sstate.outputs.changed == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: yocto/sstate-raspberrypi
+          key: raspberrypi-sstate-v1-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Package the image
+        run: |
+          set -euo pipefail
+          DEPLOY="yocto/build/tmp/deploy/images/${MACHINE_NAME}"
+          NAME="${CI_BUILD_IMAGE}-${MACHINE_NAME}.rootfs"
+          if grep -E '(-dbg|-dev|-staticdev)\b|\b(gdb|strace|ltrace|perf|valgrind|quilt)\b' "$DEPLOY/$NAME.manifest"; then
+            echo "::error::Debug or development packages in the image manifest"
+            exit 1
+          fi
+          mkdir -p artifacts
+          for ext in wic.gz wic.bmap manifest; do
+            cp -L "$DEPLOY/$NAME.$ext" "artifacts/${OUTPUT_NAME}.$ext"
+          done
+          MACHINE="$MACHINE_NAME" bash scripts/process-sbom.sh
+          mapfile -t SBOM < <(find sbom -maxdepth 1 -type f -name '*.spdx.tar.zst')
+          [[ ${#SBOM[@]} -eq 1 ]] || { echo "::error::Expected one SPDX SBOM archive, found ${#SBOM[@]}"; exit 1; }
+          cp "${SBOM[0]}" "artifacts/${OUTPUT_NAME}.spdx.tar.zst"
+          (cd artifacts && sha256sum -- * > SHA256SUMS)
+          ls -lh artifacts
+
+      - name: Check the image contents
+        env:
+          IMAGE_VERSION_INPUT: ${{ inputs.image_version }}
+        run: |
+          sudo apt-get install -y -q --no-install-recommends mtools
+          bash scripts/verify-raspberrypi-image.sh "artifacts/${OUTPUT_NAME}.wic.gz" \
+            "${GITHUB_SHA:0:12}" "${IMAGE_VERSION_INPUT}"
+
+      - name: Upload image
+        uses: actions/upload-artifact@v4
+        with:
+          name: raspberrypi4-image-medtech
+          path: artifacts/
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Runner footprint report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_HIT_KEY: ${{ steps.setup.outputs.cache_hit_key }}
+        run: bash scripts/ci-runner-telemetry.sh report
