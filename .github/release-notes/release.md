@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Version | `{{VERSION}}` ({{CHANNEL}}) |
-| Image | `{{IMAGE}}` for `{{MACHINE}}` |
+| Images | `{{IMAGE}}` for `{{MACHINE}}` (tested) and Raspberry Pi 4 (built, not yet tested on a board) |
 | Base | Yocto Project {{YOCTO_VERSION}} ({{YOCTO_CODENAME}} LTS), Poky `{{POKY_REV}}` |
 | Commit | [`{{SHORT_SHA}}`]({{REPO_URL}}/commit/{{COMMIT}}) |
 | Released by | @{{APPROVER}} |
@@ -36,6 +36,20 @@ On the device, `/usr/lib/os-release` reports `IMAGE_VERSION={{VERSION}}` and `BU
 
 {{EVIDENCE}}
 
+These results are from QEMU. The Raspberry Pi 4 image has the same services and versions, but has not been started on a board.
+
+---
+
+## Raspberry Pi 4
+
+Write the image to an SD card. This erases the card, so check the device name first:
+
+```bash
+sudo bmaptool copy {{PI_BASE}}.wic.gz /dev/sdX
+```
+
+First login needs a serial cable on GPIO 14 and 15 (115200 baud). The boot firmware may be used on Raspberry Pi devices only; its licence is in `LICENCE.broadcom` on the boot partition.
+
 ---
 
 ## Assets
@@ -46,6 +60,9 @@ On the device, `/usr/lib/os-release` reports `IMAGE_VERSION={{VERSION}}` and `BU
 | `{{BASE}}-manifest.json` | build commit, contract pin, per-file sha256 |
 | `{{BASE}}.spdx.tar.zst` | SPDX 2.2 SBOM (`create-spdx`) |
 | `{{BASE}}-e2e-evidence.png` / `.html` | what was tested and every E2E result |
+| `{{PI_BASE}}.wic.gz` / `.wic.bmap` | Raspberry Pi 4 SD card image and its block map |
+| `{{PI_BASE}}.manifest` | packages in the Raspberry Pi image |
+| `{{PI_BASE}}.spdx.tar.zst` | SPDX 2.2 SBOM of the Raspberry Pi image, without the boot firmware |
 | `SHA256SUMS` | checksums of all assets |
 
 Verify:

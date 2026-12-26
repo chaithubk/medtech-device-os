@@ -171,9 +171,19 @@ jobs:
       contents: read
       actions: write
 
+  raspberrypi:
+    name: Raspberry Pi image
+    needs: plan
+    uses: ./.github/workflows/build-raspberrypi.yml
+    with:
+      image_version: ${{ needs.plan.outputs.version }}
+    permissions:
+      contents: read
+      actions: read
+
   publish:
     name: Publish release
-    needs: [plan, build]
+    needs: [plan, build, raspberrypi]
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     # Required reviewers on this environment make every publish a deliberate approval.
@@ -196,6 +206,12 @@ jobs:
           name: qemu-image-medtech
           path: artifacts
 
+      - name: Download Raspberry Pi image
+        uses: actions/download-artifact@v4
+        with:
+          name: raspberrypi4-image-medtech
+          path: raspberrypi
+
       - name: Download validation evidence
         uses: actions/download-artifact@v4
         with:
@@ -212,6 +228,7 @@ jobs:
         run: |
           set -euo pipefail
           (cd artifacts && sha256sum -c SHA256SUMS)
+          (cd raspberrypi && sha256sum -c SHA256SUMS)
           grep -q '^| Cloud: .*| ✅&nbsp;pass' evidence/evidence.md || { echo "::error::Device-to-cloud evidence missing or not passing"; exit 1; }
           grep -q '^| .*| ✅&nbsp;pass' evidence/evidence.md || { echo "::error::E2E evidence missing or not passing"; exit 1; }
           if grep -q '❌' evidence/evidence.md; then echo "::error::E2E evidence has failing checks"; exit 1; fi
@@ -233,6 +250,11 @@ jobs:
           cp "${SBOM[0]}" "release/${BASE}.spdx.tar.zst"
           cp evidence/evidence.png "release/${BASE}-e2e-evidence.png"
           cp evidence/evidence.html "release/${BASE}-e2e-evidence.html"
+
+          PI="${IMAGE}-raspberrypi4-64"
+          for ext in wic.gz wic.bmap manifest spdx.tar.zst; do
+            cp "raspberrypi/${PI}.${ext}" "release/${PI}-${TAG}.${ext}"
+          done
           (cd release && sha256sum -- * > SHA256SUMS)
           ls -l release
 
@@ -258,6 +280,7 @@ jobs:
               "CHANNEL": env["CHANNEL"],
               "IMAGE": env["IMAGE"],
               "MACHINE": env["MACHINE"],
+              "PI_BASE": f"{env['IMAGE']}-raspberrypi4-64-{tag}",
               "BASE": f"{env['IMAGE']}-{env['MACHINE']}-{tag}",
               "YOCTO_VERSION": osrel.get("VERSION_ID", "?"),
               "YOCTO_CODENAME": osrel.get("VERSION_CODENAME", "?"),
@@ -281,6 +304,7 @@ jobs:
         with:
           subject-path: |
             release/*.tar.gz
+            release/*.wic.gz
             release/*.spdx.tar.zst
             release/*-manifest.json
 
