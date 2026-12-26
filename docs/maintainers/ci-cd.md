@@ -8,6 +8,8 @@ How device-os is built, verified and released on GitHub-hosted runners. All jobs
 |---|---|---|
 | `ci.yml` | pull requests, pushes to `main` | Feedback on every change. Required check: **CI Status** |
 | `build-image.yml` | `workflow_call` only | The image gates, shared by CI, nightly and release |
+| `build-raspberrypi.yml` | called by the workflows below, manual | Raspberry Pi 4 SD card image |
+| `build-all-targets.yml` | pull requests with the `build-all-targets` label | Adds the Raspberry Pi 4 image to a PR |
 | `nightly.yml` | every 3 days, the 1st of the month (cold), manual | Keeps the cache warm and proves `main` still builds and boots from source |
 | `release.yml` | manual (Actions → Release) | One-click release train. See [RELEASING.md](../../RELEASING.md) |
 
@@ -53,11 +55,44 @@ Superseded PR runs are cancelled. Builds on `main` always finish so the cache is
 9. **Device to cloud.** `scripts/e2e-qemu.sh --cloud` connects the image to a medtech-telemetry-cloud release on the same machine. It uploads the logs and results as `device-to-cloud-<sha>` for 30 days.
 10. **Validation evidence.** Combines the results of 7 and 9 into one `evidence.md`, `.html` and `.png`, uploaded as `validation-evidence-<sha>`. The release notes use it, and a release does not publish unless every check in it passed.
 
+## Raspberry Pi 4 image
+
+`build-raspberrypi.yml` builds, packages and checks an SD card image. Which targets are built when:
+
+| Trigger | QEMU | Raspberry Pi 4 |
+|---|---|---|
+| Pull request | yes, when its files affect the image | no |
+| Pull request with the `build-all-targets` label | yes | yes, on every push while the label is on |
+| Push to `main` | yes, when its files affect the image | no |
+| Nightly (every 3 days) | yes | yes |
+| Monthly cold build | yes | no |
+| Release | yes | yes; the release does not publish if it fails |
+| Actions → Raspberry Pi image → Run workflow | no | yes |
+
+- **Reuses QEMU packages.** `yocto/meta-medtech/conf/machine/medtech-raspberrypi4-64.conf` uses the `qemuarm64` CPU tune (Cortex-A57, same Armv8-A instruction set as the Pi's Cortex-A72), so package hashes match the QEMU cache. Keep the two tunes the same.
+- **Layer and settings:** `yocto/layers-raspberrypi.lock`, `yocto/conf/raspberrypi4.conf` and `yocto/meta-medtech/dynamic-layers/raspberrypi/`. QEMU builds do not use these files, so a PR that changes only them builds nothing unless it has the label.
+- **Checks:** no debug packages, one SBOM, and `scripts/verify-raspberrypi-image.sh` opens the finished image and checks the boot files, serial console, version, model path, root lock and licence texts.
+- **Not checked:** that it boots. There is no Pi in CI, so release notes mark the image as not tested on a board.
+- **Output:** the `raspberrypi4-image-medtech` artifact, kept 7 days: `.wic.gz`, `.wic.bmap`, package list, SPDX SBOM and `SHA256SUMS`.
+- **Label failures:** `build-all-targets.yml` is not a required check, so look at it before merging a labelled PR.
+
+### Known gaps
+
+| Gap | Why it matters | Next step |
+|---|---|---|
+| Not started on a real board | A good build does not prove that it boots | Test on a Pi 4 and record the result in [board options](../reference/board-options.md) |
+| No hardware clock | Time is wrong after power-up until the network provides it, so vitals get wrong timestamps and TLS can fail | Add a clock module, or hold the services until time is synced |
+| No known-vulnerability (CVE) scan, on either image | The SBOM lists versions but nothing checks them | Check the finished SBOMs in the nightly with [sbom-cve-check](https://sbom-cve-check.readthedocs.io/en/latest/sbom.html), which needs no image build. ADR-006 rejected Yocto's `cve-check` for every release because its downloads are slow |
+| Source code of the GPL packages is not attached to releases, on either image | Sharing GPL binaries requires offering their source | Add Yocto's `archiver` output to releases |
+| The SBOM leaves out the closed Broadcom boot firmware | It is not an installed package, so `create-spdx` does not see it | Record its version by hand; the pin is in `meta-raspberrypi` |
+| GitHub Actions are pinned by tag, not commit | A moved tag could change what runs in a release | Pin to commit SHAs across all workflows |
+
 ## Cache rules
 
 - **Writers:** only pushes to `main` (`ci.yml`) and the warm nightly. Pull requests and releases restore read-only, so untrusted content never seeds objects a release reuses.
 - **Key:** `yocto-sstate-<scope>-<layers.lock hash>-<run>`, falling back to the newest entry of the scope. `yocto-sstate-save` prunes to a budget below the 10 GB limit.
 - **Retention:** after a successful save on `main`, the `cache-gc` job in `build-image.yml` deletes every older `yocto-sstate-*` entry and keeps only the newest, so steady state is one entry (about 1.3 GB) instead of one per `main` build.
+- **Raspberry Pi:** a second, small cache (`raspberrypi-sstate-v1-*`) holds only what the QEMU cache does not, mainly the kernel. Builds read it as an sstate mirror. Only `main` writes it, and only when something new was built.
 - **Cold build:** the monthly nightly restores nothing and saves nothing. It is the reproducibility and cache-poisoning check.
 
 ## Failure handling
@@ -75,6 +110,7 @@ Superseded PR runs are cancelled. Builds on `main` always finish so the cache is
 | File | Purpose |
 |---|---|
 | `.github/workflows/ci.yml`, `build-image.yml`, `nightly.yml`, `release.yml` | The pipeline |
+| `.github/workflows/build-raspberrypi.yml`, `build-all-targets.yml`, `scripts/verify-raspberrypi-image.sh` | Raspberry Pi 4 image build and content checks |
 | `.github/actions/yocto-setup` | Runner prep, pinned layers, build dir, cache restore |
 | `.github/actions/yocto-sstate-save` | Cache prune and save |
 | `.github/actions/yocto-failure-forensics` | Failed-task diagnostics |

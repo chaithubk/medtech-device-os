@@ -108,7 +108,7 @@ QEMU-based design verification evidence is:
 ### Neutral
 
 - Hardware-specific validation (display, sensor drivers) is explicitly deferred to the hardware phase
-- The Yocto image configuration uses `MACHINE = "qemuarm64"` in CI; a `raspberrypi4-64` machine config is added in the hardware phase
+- The Yocto image configuration uses `MACHINE = "qemuarm64"` in CI; `medtech-raspberrypi4-64` builds the Raspberry Pi 4 image on request
 
 ---
 
