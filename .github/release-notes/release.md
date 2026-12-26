@@ -10,6 +10,8 @@
 
 On the device, `/usr/lib/os-release` reports `IMAGE_VERSION={{VERSION}}` and `BUILD_ID={{SHORT_SHA}}`.
 
+> Alarms are visual only, with no sound. Educational demo, not for clinical use.
+
 ---
 
 ## Quick start
