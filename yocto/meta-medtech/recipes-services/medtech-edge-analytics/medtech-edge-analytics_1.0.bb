@@ -1,12 +1,12 @@
 DESCRIPTION = "MedTech Edge Analytics - Sepsis detection service"
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
-PV = "2.11.0"
+PV = "2.11.1"
 
 inherit systemd
 
-# v2.11.0: sepsis model v6. The model and src/ must come from the same commit.
-SRCREV = "7a116fedbd147a2e8b2f3d4b862f9e2ecfd1ff42"
+# v2.11.1: sepsis model v6. The model and src/ must come from the same commit.
+SRCREV = "738953d49fced933400b63f855483f8ba5649c4b"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-edge-analytics.git;protocol=https;branch=main \
     file://medtech-edge-analytics.service \
@@ -21,7 +21,6 @@ RDEPENDS:${PN} = " \
     python3-fastjsonschema \
     python3-numpy \
     python3-paho-mqtt \
-    python3-pyyaml \
     python3-ai-edge-litert \
     medtech-system \
 "
@@ -30,8 +29,8 @@ SYSTEMD_SERVICE:${PN} = "medtech-edge-analytics.service"
 SYSTEMD_AUTO_ENABLE:${PN} = "enable"
 
 do_install() {
-    # Install the runtime only: the service package (src/) and the vendored
-    # contract metadata it resolves relative to the repo root (contracts/).
+    # Install the runtime only: the service package (src/) and the contract
+    # pin it reads next to it (contracts/).
     # Training scripts, tests and CI tooling stay out of the image; they pull
     # in interpreters (e.g. /bin/bash for train_model.sh) the image does not ship.
     install -d ${D}/opt/medtech/edge-analytics
