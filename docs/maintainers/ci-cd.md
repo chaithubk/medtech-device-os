@@ -104,15 +104,19 @@ Superseded PR runs are cancelled. Builds on `main` always finish so the cache is
 
 ## Job summary
 
-Each image build job writes one summary (`scripts/ci-build-summary.py`), in this order:
+A QEMU run has one summary section with nothing collapsed. GitHub shows a section per job, so the jobs upload their parts and only the `Summary` job at the end writes to the run page:
 
-1. **Result** per image: built or not, build time, share of tasks reused from the cache, and image size with the change from the last `main` build.
-2. **Failures:** recipe, task and the last 20 log lines, or the parse errors.
-3. **Warnings,** each once with a count.
+1. **Jobs:** result, duration and a link to the log of each job.
+2. **Image:** built or not, build time, share of tasks reused from the cache, and size with the change from the last `main` build.
+3. **Failures** (recipe, task and the last 20 log lines, or the parse errors) and **warnings,** each once with a count.
 4. **Packages** added, removed or changed since the last `main` build.
-5. **Details,** collapsed: slowest tasks, layer commits, runner time, disk and cache.
+5. **Build details:** layer commits, the 25 slowest tasks, tasks run and restored.
+6. **Runner footprint:** time and disk per phase, build tree sizes, cache use.
+7. **Tests:** fault scenarios and validation evidence.
 
-The last `main` build is a package list and an image size in a small cache (`image-baseline-<machine>-*`), written only by `main` builds. When it is missing, the summary says so. `Validation evidence` adds the device test results.
+The Raspberry Pi image is a single job and writes parts 2 to 6 itself.
+
+The last `main` build is a package list and an image size in a small cache (`image-baseline-<machine>-*`), written only by `main` builds. When it is missing, the summary says so.
 
 ## Cache rules
 
@@ -130,7 +134,7 @@ The last `main` build is a package list and an image size in a small cache (`ima
 | Image build red | **Failures** in the job summary, then the `yocto-debug-<target>` artifact (task logs, run scripts, `bitbake -e`) |
 | Fault scenarios red | The `fault-scenarios-<sha>` artifact: `scenarios.txt`, `console.log` |
 | QEMU smoke red | The `qemu-e2e-evidence-<sha>` artifact: `evidence.png`, `console.log`, `report.json`, `ui-report.json` |
-| Slow job, disk or cache pressure | **Runner time, disk and cache** in the job summary (`scripts/ci-runner-telemetry.sh`): time per phase, disk per phase, build tree sizes, repo cache usage and free-tier flags |
+| Slow job, disk or cache pressure | **Runner footprint** in the job summary (`scripts/ci-runner-telemetry.sh`): time per phase, disk per phase, build tree sizes, repo cache usage and free-tier flags |
 | Nightly skipped | Expected when `main` has not changed since a green build less than 5 days old |
 
 ## Files

@@ -270,6 +270,8 @@ jobs:
       - name: Build summary
         if: always()
         uses: ./.github/actions/yocto-build-summary
+        env:
+          SUMMARY_FILE: summary/1-build.md
         with:
           title: QEMU arm64 image
           machine: qemuarm64
@@ -283,7 +285,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CACHE_HIT_KEY: ${{ steps.setup.outputs.cache_hit_key }}
+          SUMMARY_FILE: summary/2-runner.md
         run: bash scripts/ci-runner-telemetry.sh report
+
+      - name: Upload the summary part
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: summary-build
+          path: summary/
+          retention-days: 1
+          if-no-files-found: ignore
+          overwrite: true
 
   cache-gc:
     name: Prune old sstate cache entries
@@ -311,11 +324,6 @@ jobs:
             echo "No entry for ${SCOPE_PREFIX}; nothing to prune."
             exit 0
           fi
-          {
-            echo "### sstate cache entries"
-            echo "| Key | Size | Action |"
-            echo "|---|---:|---|"
-          } >> "$GITHUB_STEP_SUMMARY"
           freed=0
           while IFS=$'\t' read -r id key size; do
             [[ -z "$id" ]] && continue
@@ -326,9 +334,9 @@ jobs:
               action="deleted"
               freed=$((freed + size))
             fi
-            echo "| \`${key}\` | $(numfmt --to=iec --suffix=B "$size") | ${action} |" >> "$GITHUB_STEP_SUMMARY"
+            echo "${key} ($(numfmt --to=iec --suffix=B "$size")): ${action}"
           done <<< "$entries"
-          echo "Freed $(numfmt --to=iec --suffix=B "$freed")" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Freed $(numfmt --to=iec --suffix=B "$freed")"
 
   qemu-e2e:
     name: QEMU smoke
@@ -365,7 +373,9 @@ jobs:
       - name: Boot image and run smoke checks
         env:
           E2E_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SUMMARY_FILE: summary/5-smoke-timings.md
         run: |
+          mkdir -p summary
           bash scripts/e2e-qemu.sh \
             --bundle "artifacts/${CI_BUILD_IMAGE}-qemuarm64-bundle.tar.gz" \
             --sums artifacts/SHA256SUMS \
@@ -381,6 +391,16 @@ jobs:
           path: e2e-logs/
           retention-days: 30
           if-no-files-found: warn
+
+      - name: Upload the summary part
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: summary-smoke
+          path: summary/
+          retention-days: 1
+          if-no-files-found: ignore
+          overwrite: true
 
   scenarios:
     name: Fault scenarios
@@ -407,7 +427,10 @@ jobs:
           path: artifacts
 
       - name: Fault scenarios on the image
+        env:
+          SUMMARY_FILE: summary/3-scenarios.md
         run: |
+          mkdir -p summary
           bash scripts/e2e-qemu.sh --scenarios \
             --bundle "artifacts/${CI_BUILD_IMAGE}-qemuarm64-bundle.tar.gz" \
             --sums artifacts/SHA256SUMS \
@@ -422,6 +445,16 @@ jobs:
           path: e2e-logs/
           retention-days: 30
           if-no-files-found: warn
+
+      - name: Upload the summary part
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: summary-scenarios
+          path: summary/
+          retention-days: 1
+          if-no-files-found: ignore
+          overwrite: true
 
   cloud-e2e:
     name: Device to cloud
@@ -533,7 +566,8 @@ jobs:
           rm -f evidence/evidence.*
           python tests/e2e/evidence_report.py --log-dir evidence --cloud-log-dir cloud --repo-root . \
             --manifest "artifacts/${CI_BUILD_IMAGE}-qemuarm64-manifest.json" --render-png
-          cat evidence/evidence.md >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p summary
+          cp evidence/evidence.md summary/4-evidence.md
 
       - name: Upload validation evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -544,3 +578,55 @@ jobs:
             evidence/os-release.txt
           retention-days: 30
           if-no-files-found: error
+
+      - name: Upload the summary part
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: summary-evidence
+          path: summary/
+          retention-days: 1
+          if-no-files-found: ignore
+          overwrite: true
+
+  summary:
+    name: Summary
+    # GitHub shows one summary section per job. The jobs above upload their parts, and only
+    # this job writes to the run page, so everything is in one section.
+    needs: [build, qemu-e2e, scenarios, cloud-e2e, evidence]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read   # results and durations of the jobs
+
+    steps:
+      - name: Download the summary parts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: summary-*
+          path: summary
+          merge-multiple: true
+
+      - name: Write the summary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "| Job | Result | Time |"
+            echo "|---|---|---:|"
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" --jq '
+              .jobs[]
+              | select(.conclusion != "skipped" and (.name | endswith("Summary") | not))
+              | [ "[\(.name | split(" / ") | last)](\(.html_url))",
+                  (if .conclusion == "success" then "✅ passed"
+                   elif .status != "completed" then "⏳ running"
+                   else "❌ \(.conclusion)" end),
+                  (if .completed_at then (.completed_at | fromdate) - (.started_at | fromdate)
+                   | "\(. / 60 | floor)m \(. % 60)s" else "" end) ]
+              | "| " + join(" | ") + " |"' \
+              || echo "| Job results could not be read | | |"
+            echo ""
+            shopt -s nullglob
+            for part in summary/*.md; do cat "$part"; echo ""; done
+          } | tee -a "$GITHUB_STEP_SUMMARY"

@@ -3,7 +3,8 @@
 #
 #   ci-runner-telemetry.sh mark <phase>   record time and disk at the end of a phase
 #   ci-runner-telemetry.sh sizes          record build tree sizes (call before cleanup)
-#   ci-runner-telemetry.sh report         write the Markdown report to $GITHUB_STEP_SUMMARY
+#   ci-runner-telemetry.sh report         write the Markdown report to $SUMMARY_FILE,
+#                                         or to the job summary when that is not set
 #
 # Data lives in $RUNNER_TEMP/telemetry. Every subcommand exits 0: telemetry must
 # never fail a build. Optional inputs for report: CACHE_HIT_KEY, SSTATE_BUDGET_GB,
@@ -13,8 +14,8 @@ set -uo pipefail
 DIR="${RUNNER_TEMP:-/tmp}/telemetry"
 MARKS="$DIR/marks.tsv"
 SIZES="$DIR/sizes.tsv"
-OUT="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
-mkdir -p "$DIR"
+OUT="${SUMMARY_FILE:-${GITHUB_STEP_SUMMARY:-/dev/stdout}}"
+mkdir -p "$DIR" "$(dirname "$OUT")"
 
 GB=$((1024 * 1024 * 1024))
 CACHE_LIMIT_GB=10        # free Actions cache allowance per repository
@@ -57,7 +58,7 @@ cmd_report() {
   local elapsed=$((end - start))
 
   {
-    echo "<details><summary>Runner time, disk and cache</summary>"
+    echo "## Runner footprint"
     echo ""
     echo "| Runner | Value |"
     echo "|---|---|"
@@ -145,9 +146,6 @@ cmd_report() {
       echo "| Actions cache in use (repo) | n/a (needs actions: read) |"
     fi
     echo "| Job time vs ${JOB_LIMIT_MIN} min limit | $((100 * elapsed / 60 / JOB_LIMIT_MIN))% |"
-    echo ""
-
-    echo "</details>"
     echo ""
 
     # Flags: only conditions that need action.

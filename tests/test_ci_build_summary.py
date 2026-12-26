@@ -55,6 +55,9 @@ class BuildSummary(unittest.TestCase):
         out = self.summary("success", "image", "image-dev")
         self.assertIn("| `image` | ✅ built | 2m 26s | 97% | 2.0 MB |", out)
         self.assertIn("| `image-dev` | ✅ built | 1m 00s | 98% | 2.0 MB |", out)
+        self.assertIn("| 38 | image-dev-1.0-r0 | do_rootfs |", out)
+        self.assertIn("Tasks executed: 1; restored from sstate (setscene): 0", out)
+        self.assertNotIn("<details>", out)
 
     def test_repeated_warnings_are_counted_once(self):
         self.add_image("image", GOOD, 146, "a all 1\n")

@@ -1,7 +1,7 @@
 name: Yocto build summary
 description: >-
   Write the result, failures, warnings, package and size changes of one Yocto build to
-  the job summary (scripts/ci-build-summary.py). Compares with the last main build,
+  $SUMMARY_FILE, or to the job summary when that is not set (scripts/ci-build-summary.py). Compares with the last main build,
   whose package list and image size are kept in a small cache. Call with if: always().
 inputs:
   title:
@@ -43,11 +43,13 @@ runs:
         JOB_STATUS: ${{ inputs.job_status }}
       run: |
         read -ra images <<< "$IMAGES"
+        OUT="${SUMMARY_FILE:-$GITHUB_STEP_SUMMARY}"
+        mkdir -p "$(dirname "$OUT")"
         # A reporting problem must not fail a good build.
         python3 scripts/ci-build-summary.py --title "$TITLE" --machine "$MACHINE" \
           --image-ext "$IMAGE_EXT" --job-status "$JOB_STATUS" \
           --baseline image-baseline --save-baseline image-baseline-new "${images[@]}" \
-          >> "$GITHUB_STEP_SUMMARY" || echo "::warning::The build summary could not be written"
+          >> "$OUT" || echo "::warning::The build summary could not be written"
         rm -rf image-baseline
         if [[ -d image-baseline-new ]]; then mv image-baseline-new image-baseline; fi
 

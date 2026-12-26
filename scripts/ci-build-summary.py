@@ -5,7 +5,8 @@ Reads what bitbake left in the build directory: one log per image, buildstats, a
 package manifest and image file in the deploy directory. Each image gets its own row, so
 building a second image never hides the first.
 
-Order: result per image, failures, warnings, package changes, then collapsed details.
+Order: result per image, failures, warnings, package changes, layers, slowest tasks.
+Nothing is collapsed: the summary has to be readable without opening anything.
 """
 import argparse
 import re
@@ -14,7 +15,7 @@ from collections import Counter
 from pathlib import Path
 
 LOG_LINES = 20  # lines shown per failed task
-SLOWEST = 10
+SLOWEST = 25
 
 
 def read(path):
@@ -45,7 +46,7 @@ def failures(log):
 def other_errors(log):
     """Errors without a task log, such as a parse error."""
     lines = re.findall(r"^ERROR: (.+)", log, re.M)
-    return [line for line in dict.fromkeys(lines) if not line.startswith("Task (")][:SLOWEST]
+    return [line for line in dict.fromkeys(lines) if not line.startswith("Task (")][:LOG_LINES]
 
 
 def warnings(log):
@@ -94,10 +95,6 @@ def size_cell(size, old):
         return megabytes(size)
     change = size - old
     return f"{megabytes(size)} ({'no change' if change == 0 else f'{change / 1e6:+.1f} MB'})"
-
-
-def details(title, lines):
-    return ["", f"<details><summary>{title}</summary>", "", *lines, "", "</details>"]
 
 
 def layer_rows(yocto):
@@ -161,7 +158,11 @@ def main():
             changes += [f"\n`{image}`: {len(packages(manifest))} packages, no `main` build to compare with"]
         if stats:
             rows = [f"| {s:.0f} | {recipe} | {task} |" for s, recipe, task in slowest(stats)]
-            timings += ["", f"`{image}`", "", "| Seconds | Recipe | Task |", "|---:|---|---|", *rows]
+            timings += ["", f"## Yocto build timing: `{image}`", "", "| Seconds | Recipe | Task |", "|---:|---|---|", *rows]
+            tasks = [path.name for path in stats.glob("*/do_*")]
+            restored = sum(name.endswith("_setscene") for name in tasks)
+            timings += ["", f"Tasks executed: {len(tasks) - restored}; restored from sstate (setscene): {restored}"]
+            timings += ["", *re.findall(r"Sstate summary: .*", log)[-1:]]
         if args.save_baseline and built:
             args.save_baseline.mkdir(parents=True, exist_ok=True)
             (args.save_baseline / f"{image}.manifest").write_text(manifest)
@@ -185,11 +186,10 @@ def main():
         out += [f"| {count} | {text.replace('|', chr(92) + '|')} |" for text, count in warned.most_common()]
     if changes:
         out += ["", "### Packages", *changes]
-    if timings:
-        out += details("Slowest tasks", timings)
     layers = list(layer_rows(args.build_dir.parent))
     if layers:
-        out += details("Yocto layers", ["| Layer | Commit |", "|---|---|", *layers])
+        out += ["", "## Yocto layers", "", "| Layer | Commit |", "|---|---|", *layers]
+    out += timings
     print("\n".join(out) + "\n")
 
 
