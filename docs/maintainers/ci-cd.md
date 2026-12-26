@@ -85,7 +85,6 @@ Superseded PR runs are cancelled. Builds on `main` always finish so the cache is
 | No known-vulnerability (CVE) scan, on either image | The SBOM lists versions but nothing checks them | Check the finished SBOMs in the nightly with [sbom-cve-check](https://sbom-cve-check.readthedocs.io/en/latest/sbom.html), which needs no image build. ADR-006 rejected Yocto's `cve-check` for every release because its downloads are slow |
 | Source code of the GPL packages is not attached to releases, on either image | Sharing GPL binaries requires offering their source | Add Yocto's `archiver` output to releases |
 | The SBOM leaves out the closed Broadcom boot firmware | It is not an installed package, so `create-spdx` does not see it | Record its version by hand; the pin is in `meta-raspberrypi` |
-| GitHub Actions are pinned by tag, not commit | A moved tag could change what runs in a release | Pin to commit SHAs across all workflows |
 
 ## Cache rules
 
