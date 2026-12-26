@@ -8,114 +8,81 @@
 
 - Ubuntu 22.04 (or compatible) — native, VM, or WSL2
 - ~1 GB free disk space for the download
-- No Docker required
+- No Docker and no clone required
 
 ### One-time setup (first use only)
 
-Install QEMU for ARM64 emulation:
-
 ```bash
-bash scripts/setup-host-qemu-prereqs.sh
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends ca-certificates curl openssh-client qemu-system-arm qemu-efi-aarch64
+ssh-keygen -t ed25519 -f ~/.ssh/id_medtech -C medtech@device   # key for the device, not for GitHub
 ```
 
-This installs `qemu-system-aarch64` and verifies the installation. You only need to do this once.
+In a clone, `bash scripts/setup-host-qemu-prereqs.sh` installs the same QEMU packages.
 
 ---
 
 ## Step 1: Download and boot the latest release
 
+Without a clone:
+
 ```bash
-bash scripts/download-and-run-qemu.sh
+mkdir -p ~/medtech-device && cd ~/medtech-device
+curl -fLO https://raw.githubusercontent.com/chaithubk/medtech-device-os/main/scripts/download-and-run-qemu.sh
+bash download-and-run-qemu.sh --repo chaithubk/medtech-device-os --memory 1024
 ```
 
-The script will:
-1. Fetch the latest release from GitHub
-2. Download the kernel, rootfs, and checksums
-3. Verify all SHA256 checksums
-4. Boot QEMU and display a status box
-5. **Automatically wait for SSH to become ready** (up to 60 seconds)
+In a clone, the script finds the repository itself:
 
-Expected output:
-
+```bash
+bash scripts/download-and-run-qemu.sh --memory 1024
 ```
-=== Fetching release metadata ===
-Resolved tag: latest
-=== Downloading release assets ===
-  Downloading bundle ...
-  Downloading manifest ...
-  Downloading SHA256SUMS ...
-=== Verifying SHA256 checksums ===
-Checksum verification passed.
-=== Extracting bundle ===
-=== Resolving artifacts ===
-  Kernel : /path/to/Image-qemuarm64.bin
-  Rootfs : /path/to/core-image-medtech-qemuarm64.rootfs.ext4
-  DTB    : <none>
 
-┌─────────────────────────────────────────────────────────────┐
-│               MedTech Device OS — QEMU Boot                 │
-├─────────────────────────────────────────────────────────────┤
-│  Default Account                                              │
-│    Username : medadmin (SSH key required)                    │
-├─────────────────────────────────────────────────────────────┤
-│  Access Methods                                              │
-│    SSH  : ssh -p 2222 medadmin@localhost                     │
-└─────────────────────────────────────────────────────────────┘
-
-=== Booting QEMU ===
-Waiting for SSH daemon on 127.0.0.1:2222 ...
-  ✓ SSH daemon is responding
-
-Connect now:
-  ssh -p 2222 medadmin@localhost
-```
+The script downloads the release, verifies its SHA256 checksums and boots QEMU with the device's serial console in this terminal. Port 8080 must be free. To use another port, for example next to the medtech-platform stack, put `MEDTECH_UI_HOST_PORT=8081` before the command.
 
 ---
 
-## Step 2: First-Boot SSH Key Provisioning
+## Step 2: Add your SSH key on first boot
 
-**Important:** On the first boot, you will be prompted on the serial console to provision your SSH public key.
+The boot stops on the serial console until you provide a public key. There is no default password.
 
-See the complete guide: **[First-Boot SSH Key Provisioning](../guides/first-boot-setup.md)**
+1. In another terminal, run `cat ~/.ssh/id_medtech.pub` and copy the whole line.
+2. In the serial console, press Enter, paste the line and press Enter again.
+3. Connect from the other terminal:
 
-Quick summary:
-1. Log in to serial console with temporary password: `medadmin / medtech`
-2. First-boot setup will prompt for your SSH public key
-3. Paste your public key when prompted
-4. After provisioning, password login is permanently disabled
-5. Use SSH with your private key for all future access:
    ```bash
    ssh -i ~/.ssh/id_medtech -p 2222 medadmin@localhost
    ```
 
-After SSH key provisioning, you are inside the MedTech Device OS running in QEMU.
+Each run of the script unpacks a fresh device, so it asks for the key again. If SSH reports a changed host key, run `ssh-keygen -R '[localhost]:2222'`.
+
+Details and troubleshooting: [First-Boot SSH Key Provisioning](../guides/first-boot-setup.md).
 
 ---
 
 ## Step 3: Verify services
 
-Inside the QEMU system, run:
+On the device:
 
 ```bash
-# Check all medtech services are running
-systemctl status mosquitto
-systemctl status medtech-vitals-publisher
-systemctl status medtech-edge-analytics
-systemctl status medtech-clinician-ui
+systemctl is-active mosquitto medtech-vitals-publisher medtech-edge-analytics medtech-clinician-ui
 ```
 
-Expected: all four show `active (running)`.
+Expected: `active` four times.
 
 ```bash
-# Verify MQTT data flow (Ctrl+C to stop)
-mosquitto_sub -t "medtech/#" -v
+journalctl -u medtech-edge-analytics -f     # Ctrl+C to stop
 ```
 
-You should see live data like:
+Expected: a line such as `Prediction: risk=11.7% (LOW)` about every 10 seconds.
+
+On the host, open the dashboard at http://localhost:8080/ or check it with:
+
+```bash
+curl http://localhost:8080/healthz          # {"ok": true, "stream": "Connected", ...}
 ```
-medtech/vitals/latest {"heart_rate": 75, "spo2": 98, ...}
-medtech/predictions/sepsis {"risk": 0.12, "alert": false}
-```
+
+The release image has no `mosquitto_sub`, and its broker needs a login. To watch the MQTT topics directly, use the [dev image](../guides/dev-vs-release-image.md).
 
 ---
 
@@ -123,7 +90,7 @@ medtech/predictions/sepsis {"risk": 0.12, "alert": false}
 
 From the SSH session:
 ```bash
-shutdown -h now
+sudo shutdown -h now
 ```
 
 Or press **Ctrl+A then X** in the QEMU terminal window.
@@ -138,31 +105,15 @@ Or press **Ctrl+A then X** in the QEMU terminal window.
 bash scripts/download-and-run-qemu.sh --release v1.2.3
 ```
 
-### Use direct serial console (instead of SSH)
-
-```bash
-bash scripts/download-and-run-qemu.sh --console
-```
-
-This attaches your terminal directly to the QEMU serial console — useful when SSH is not yet working or you want to see the full boot log.
-
-### Skip SSH wait (for automation/CI)
-
-```bash
-bash scripts/download-and-run-qemu.sh --no-wait-ssh
-```
-
 ### Increase VM memory
 
 ```bash
-bash scripts/download-and-run-qemu.sh --memory 512
+bash scripts/download-and-run-qemu.sh --memory 1024
 ```
 
-### Keep downloaded artifacts after exit
+### Free the disk space
 
-```bash
-bash scripts/download-and-run-qemu.sh --keep
-```
+The download stays in `qemu-release/` in the folder you started from. Delete that folder when you are done.
 
 ---
 
@@ -170,12 +121,12 @@ bash scripts/download-and-run-qemu.sh --keep
 
 ### Copy a file into the VM:
 ```bash
-scp -P 2222 myfile.txt medadmin@localhost:/tmp/
+scp -i ~/.ssh/id_medtech -P 2222 myfile.txt medadmin@localhost:/tmp/
 ```
 
 ### Copy a file out of the VM:
 ```bash
-scp -P 2222 medadmin@localhost:/var/log/syslog ./
+scp -i ~/.ssh/id_medtech -P 2222 medadmin@localhost:/var/log/syslog ./
 ```
 
 ---
@@ -198,10 +149,10 @@ Each GitHub Release contains:
 → See [../guides/deployment-troubleshooting.md](../guides/deployment-troubleshooting.md)
 
 **QEMU shows black screen / no output:**
-→ Use `--console` flag for serial console access
+→ Run the script without `--graphics`; the serial console then opens in the terminal
 
 **Download fails with rate limit error:**
-→ Set a GitHub token: `export GITHUB_TOKEN=<your_token>`
+→ Wait for GitHub's hourly limit to reset; the script does not use a token
 
 **"Missing required command: qemu-system-aarch64":**
 → Run `bash scripts/setup-host-qemu-prereqs.sh` first
