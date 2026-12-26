@@ -9,7 +9,7 @@
 | **Status** | Active |
 | **Last Updated** | 2026-05-13 |
 
-> **Zero PHI Declaration:** This repository contains no patient data. All service configurations reference synthetic vitals from the MedTech Vitals Publisher. No PHI or PII is embedded in the OS image, recipes, or configuration files. This platform is an educational R&D prototype only.
+> **Zero PHI Declaration:** This repository contains no patient data. All service configurations reference synthetic vitals from the MedTech Vitals Publisher. The sepsis model in the image is trained offline on [public, de-identified patient records](https://github.com/chaithubk/medtech-edge-analytics/blob/main/docs/real-patient-evaluation.md); the records themselves are never in the image. No PHI or PII is embedded in the OS image, recipes, or configuration files. This platform is an educational R&D prototype only.
 
 ---
 
