@@ -5,6 +5,7 @@ yocto/build/conf/*
 yocto/poky/
 yocto/meta-openembedded/
 yocto/meta-timesys/
+yocto/meta-raspberrypi/
 yocto/downloads/
 yocto/sstate-cache/
 *.bbappend~

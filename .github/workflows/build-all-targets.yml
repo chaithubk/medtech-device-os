@@ -1,0 +1,60 @@
+name: Build all targets
+
+# PRs build QEMU only (ci.yml). Add the "build-all-targets" label to a PR to also build
+# the Raspberry Pi image, now and on every later push while the label stays on.
+# Separate from ci.yml so that adding a label never restarts or replaces the required
+# "CI Status" check. This workflow is not a required check.
+on:
+  pull_request:
+    branches: [ main ]
+    types: [ opened, synchronize, reopened, labeled ]
+
+permissions:
+  contents: read
+
+concurrency:
+  # Other labels get their own group, so they never cancel a running build.
+  group: >-
+    all-targets-${{ (github.event.action != 'labeled' || github.event.label.name == 'build-all-targets')
+    && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Plan targets
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'build-all-targets')
+      && (github.event.action != 'labeled' || github.event.label.name == 'build-all-targets')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      ci_mode: ${{ steps.mode.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check whether ci.yml already builds QEMU
+        id: mode
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: git diff --name-only "$BASE_SHA" "$HEAD_SHA" | bash scripts/ci-yocto-targets.sh | tee -a "$GITHUB_OUTPUT"
+
+  raspberrypi:
+    name: Raspberry Pi image
+    needs: plan
+    uses: ./.github/workflows/build-raspberrypi.yml
+    permissions:
+      contents: read
+      actions: read
+
+  qemu:
+    name: QEMU image (if not built in CI)
+    # Only when the PR's files alone would not start the QEMU build in ci.yml.
+    needs: plan
+    if: needs.plan.outputs.ci_mode == 'none'
+    uses: ./.github/workflows/build-image.yml
+    permissions:
+      contents: read
+      actions: write  # ceiling for the cache-gc job, which runs only on main

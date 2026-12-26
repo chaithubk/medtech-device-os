@@ -28,7 +28,8 @@ Then approve the **Publish release** job when the run reaches it. The release no
    If no cache entry exists (evicted after 7 days unused), the build fails at setup
    instead of starting a cold build near the 6 h limit: run Actions → Nightly on
    `main`, then retry. The release build stops at the first failed task (no `-k`).
-3. **Publish release:** waits for approval on the `release` environment, then:
+3. **Raspberry Pi image:** `build-raspberrypi.yml` builds and packages the Raspberry Pi 4 SD card image in parallel, with the same version stamp. Its contents are checked, but it is not started on a board. If it fails, nothing is published.
+4. **Publish release:** waits for approval on the `release` environment, then:
    - re-checks `SHA256SUMS` and requires passing on-device and device-to-cloud evidence and exactly one SBOM;
    - creates an annotated tag on the exact commit that was built, only at publish time;
    - attests build provenance for the bundle, SBOM and manifest;
@@ -48,6 +49,9 @@ SemVer tags (`vX.Y.Z`, `vX.Y.Z-rc.N`). The version is stamped into the image as 
 | `core-image-medtech-qemuarm64-<tag>-manifest.json` | build commit, contract pin, per-file sha256 |
 | `core-image-medtech-qemuarm64-<tag>.spdx.tar.zst` | SPDX 2.2 SBOM from `create-spdx` |
 | `core-image-medtech-qemuarm64-<tag>-e2e-evidence.png` / `.html` | what was tested, component versions, every E2E check, the dashboard as rendered |
+| `core-image-medtech-raspberrypi4-64-<tag>.wic.gz` / `.wic.bmap` | Raspberry Pi 4 SD card image and its block map, not tested on a board |
+| `core-image-medtech-raspberrypi4-64-<tag>.manifest` | packages in the Raspberry Pi image |
+| `core-image-medtech-raspberrypi4-64-<tag>.spdx.tar.zst` | SPDX 2.2 SBOM of the Raspberry Pi image, without the boot firmware |
 | `SHA256SUMS` | checksums of all of the above |
 
 Verify a download:

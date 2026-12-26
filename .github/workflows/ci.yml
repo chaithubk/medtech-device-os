@@ -6,6 +6,8 @@ name: CI
 #   Image build    PRs and main touching anything under yocto/ (recipes, SRCREV pins,
 #                  contract pins, conf, classes), the E2E harness or the image build
 #                  definition: full image, SBOM, bundle, QEMU smoke
+# QEMU only. The build-all-targets label adds the Raspberry Pi image
+# (build-all-targets.yml).
 # PRs restore the sstate cache read-only; only main writes it.
 on:
   pull_request:
@@ -35,7 +37,6 @@ jobs:
     name: Detect changes
     runs-on: ubuntu-22.04
     outputs:
-      skip_build: ${{ steps.check.outputs.skip_build }}
       # none | image. PRs run the same image build and QEMU smoke as main.
       build_mode: ${{ steps.check.outputs.build_mode }}
       # true when a change touches the dev image or the access policy it overrides.
@@ -48,8 +49,6 @@ jobs:
       - name: Determine changed files
         id: check
         run: |
-          SKIP_BUILD=true  # Default: skip unless yocto/ changes found
-
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
             CHANGED=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" 2>/dev/null \
                       || git diff --name-only "origin/${{ github.base_ref }}"...HEAD 2>/dev/null \
@@ -67,20 +66,15 @@ jobs:
           echo "Changed files:"
           echo "${CHANGED:-<none detected — assuming full build>}"
 
-          # Trigger the Yocto build for yocto/ changes, the QEMU E2E harness and the
-          # image build definition, which need an image to prove them. Other
-          # scripts/, tests/ and .github/ changes only run static checks.
+          # One rule for PRs and main, shared with build-all-targets.yml. With no diff
+          # context (initial push), build.
           if [[ -z "$CHANGED" ]]; then
-            # No diff context available (workflow_dispatch / initial push) -> full build.
-            SKIP_BUILD=false
+            BUILD_MODE=image
           else
-            YOCTO_AFFECTED=$(echo "$CHANGED" | grep -E '^(yocto/|scripts/e2e-qemu\.sh$|tests/e2e/|\.github/workflows/build-image\.yml$|\.github/actions/(yocto-|package-verify-bundle/))' || true)
-            if [[ -n "$YOCTO_AFFECTED" ]]; then
-              SKIP_BUILD=false
-            fi
+            BUILD_MODE="$(printf '%s\n' "$CHANGED" | bash scripts/ci-yocto-targets.sh | sed -n 's/^mode=//p')"
           fi
-
-          echo "skip_build=$SKIP_BUILD" >> "$GITHUB_OUTPUT"
+          echo "build_mode=${BUILD_MODE}" >> "$GITHUB_OUTPUT"
+          echo "Image build: ${BUILD_MODE}"
 
           # Build core-image-medtech-dev only when its recipe or the access policy it
           # overrides changes; nightly builds it every night.
@@ -89,19 +83,6 @@ jobs:
             DEV_IMAGE=true
           fi
           echo "dev_image=$DEV_IMAGE" >> "$GITHUB_OUTPUT"
-
-          if [[ "$SKIP_BUILD" == "true" ]]; then
-            BUILD_MODE=none
-          elif [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            TIER="$(printf '%s\n' "$CHANGED" | bash scripts/ci-yocto-targets.sh)"
-            BUILD_MODE="$(echo "$TIER" | sed -n 's/^mode=//p')"
-          else
-            BUILD_MODE=image
-          fi
-          echo "build_mode=${BUILD_MODE}" >> "$GITHUB_OUTPUT"
-          echo "Tier: build_mode=${BUILD_MODE}"
-          echo "Build-affecting files (yocto/ only):"
-          echo "Result: skip_build=$SKIP_BUILD (Yocto build: $([ "$SKIP_BUILD" == "false" ] && echo "YES" || echo "NO"))"
 
   static:
     name: Static checks
@@ -119,7 +100,9 @@ jobs:
         run: python3 scripts/check-reusable-permissions.py
 
       - name: Validate pinned layer lock
-        run: bash scripts/clone-with-retry.sh --check
+        run: |
+          bash scripts/clone-with-retry.sh --check
+          LAYERS_LOCK=yocto/layers-raspberrypi.lock bash scripts/clone-with-retry.sh --check
 
       - name: Distro config resolves
         # A typo in DISTRO fails every build only after the long Yocto setup.

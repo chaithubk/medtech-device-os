@@ -1,0 +1,7 @@
+# Extra layer for the Raspberry Pi 4 image, on top of yocto/layers.lock.
+#
+# Kept apart so QEMU builds neither fetch nor parse it. Check it out with:
+#   LAYERS_LOCK=yocto/layers-raspberrypi.lock bash scripts/clone-with-retry.sh
+#
+# name               url                                                    branch     commit
+meta-raspberrypi     https://github.com/agherzan/meta-raspberrypi.git       scarthgap  c6ceb2c277d124942ed918c3d1ce3e3667294e22

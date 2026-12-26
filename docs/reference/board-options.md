@@ -13,7 +13,7 @@ Last checked: 2026-12-26.
 | Board | Status |
 |---|---|
 | QEMU arm64 (software emulator) | **Tested.** Every image build starts and is checked here |
-| Raspberry Pi 4 | **First real board.** Chosen for its low price. Yocto accepts our recipes for it without changes, but no image has been built or run yet |
+| Raspberry Pi 4 | **First real board.** Chosen for its low price. GitHub can build an SD card image for it ([how](../maintainers/ci-cd.md#raspberry-pi-4-image)). It has not been run on a board yet |
 | Boards in the next table | **Considered.** Nothing built or tried |
 
 ## Boards with an AI chip or GPU
@@ -38,9 +38,10 @@ scores still match.
 
 ## What a new board needs
 
-1. Its Yocto layer, pinned in `yocto/layers.lock`, and a build setting for the board.
-2. A check of anything written for QEMU: the serial port name in
-   `yocto/meta-medtech/recipes-core/firstboot-ssh-setup/`.
+1. Its Yocto layer, pinned in its own lock file, and a build setting for the board. See
+   `yocto/layers-raspberrypi.lock` and `yocto/conf/raspberrypi4.conf` for an example.
+2. A check of anything written for QEMU. The first-login setup already uses the board's own
+   serial port.
 3. A license check of the board's start-up and driver files, because some are not open source.
 4. The same tests that run in QEMU, repeated on the board.
 
