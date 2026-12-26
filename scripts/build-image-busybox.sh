@@ -18,12 +18,26 @@ if [[ -x "$OUT/busybox" ]]; then echo "$OUT/busybox"; exit 0; fi
 mkdir -p "$OUT"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 
-curl -fsSL "https://raw.githubusercontent.com/yoctoproject/poky/$REV/meta/recipes-core/busybox/busybox/defconfig" -o "$WORK/defconfig"
+# A stuck or failing server costs at most about 2 minutes, then the caller moves on.
+fetch() {
+  curl -fsSL --connect-timeout 15 --max-time 45 --retry 4 --retry-delay 5 --retry-max-time 60 "$1" -o "$2"
+}
+
+DEFCONFIG_URL="https://raw.githubusercontent.com/yoctoproject/poky/$REV/meta/recipes-core/busybox/busybox/defconfig"
+fetch "$DEFCONFIG_URL" "$WORK/defconfig" \
+  || { echo "BusyBox defconfig download failed: $DEFCONFIG_URL" >&2; exit 1; }
+
+# Each source is checked before it is accepted, so a bad copy falls through to the next one.
+SOURCE_OK=false
 for url in "https://busybox.net/downloads/busybox-$VERSION.tar.bz2" \
            "https://archive.ubuntu.com/ubuntu/pool/main/b/busybox/busybox_$VERSION.orig.tar.bz2"; do
-  curl -fsSL "$url" -o "$WORK/bb.tar.bz2" && break || true
+  if fetch "$url" "$WORK/bb.tar.bz2" && echo "$SHA256  $WORK/bb.tar.bz2" | sha256sum -c - >&2; then
+    SOURCE_OK=true
+    break
+  fi
+  echo "BusyBox source not usable from $url" >&2
 done
-echo "$SHA256  $WORK/bb.tar.bz2" | sha256sum -c - >&2
+[[ "$SOURCE_OK" == true ]] || { echo "BusyBox source download failed from all sources" >&2; exit 1; }
 tar -xjf "$WORK/bb.tar.bz2" -C "$WORK"
 
 cd "$WORK/busybox-$VERSION"
