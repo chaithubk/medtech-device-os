@@ -209,6 +209,12 @@ jobs:
             exit 1
           fi
 
+      - name: Collect CVE status
+        # Read by cve-scan.yml together with the SBOM.
+        run: |
+          mkdir -p artifacts/cve
+          cp -L "yocto/build/tmp/deploy/images/qemuarm64/${CI_BUILD_IMAGE}-qemuarm64.rootfs.json" artifacts/cve/vex.json
+
       - name: Package and verify release bundle
         # Fails if the rootfs is missing; verifies bundle, manifest and SHA256SUMS.
         uses: ./.github/actions/package-verify-bundle

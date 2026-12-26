@@ -164,6 +164,7 @@ jobs:
           mapfile -t SBOM < <(find sbom -maxdepth 1 -type f -name '*.spdx.tar.zst')
           [[ ${#SBOM[@]} -eq 1 ]] || { echo "::error::Expected one SPDX SBOM archive, found ${#SBOM[@]}"; exit 1; }
           cp "${SBOM[0]}" "artifacts/${OUTPUT_NAME}.spdx.tar.zst"
+          cp -L "$DEPLOY/$NAME.json" "artifacts/${OUTPUT_NAME}.vex.json"  # read by cve-scan.yml
           (cd artifacts && sha256sum -- * > SHA256SUMS)
           ls -lh artifacts
 

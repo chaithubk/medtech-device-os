@@ -119,6 +119,10 @@ BBINCLUDELOGS_LINES = "200"
 MEDTECH_ENABLE_SPDX ?= "0"
 INHERIT:append = "${@' create-spdx' if (d.getVar('MEDTECH_ENABLE_SPDX') or '').strip().lower() in ('1', 'true', 'yes', 'on') else ''}"
 
+# Lists the CVEs that recipes already patch or rule out. The SPDX 2.2 SBOM leaves this
+# out, so the CVE scan (.github/workflows/cve-scan.yml) reads it from <image>.json.
+INHERIT:append = "${@' vex' if (d.getVar('MEDTECH_ENABLE_SPDX') or '').strip().lower() in ('1', 'true', 'yes', 'on') else ''}"
+
 # SPDX tuning (applies only when create-spdx is enabled)
 SPDX_PRETTY = "1"
 SPDX_ARCHIVE_COMPRESS = "gz"
