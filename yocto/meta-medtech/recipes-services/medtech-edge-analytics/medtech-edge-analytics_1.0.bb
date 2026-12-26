@@ -1,12 +1,12 @@
 DESCRIPTION = "MedTech Edge Analytics - Sepsis detection service"
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
-PV = "2.10.0"
+PV = "2.11.0"
 
 inherit systemd
 
-# v2.10.0: sepsis model v5. The model and src/ must come from the same commit.
-SRCREV = "dda9aba6bdf928f8f4aac745577dd68bd57a5dbc"
+# v2.11.0: sepsis model v6. The model and src/ must come from the same commit.
+SRCREV = "7a116fedbd147a2e8b2f3d4b862f9e2ecfd1ff42"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-edge-analytics.git;protocol=https;branch=main \
     file://medtech-edge-analytics.service \
@@ -38,21 +38,10 @@ do_install() {
     cp -r ${S}/src ${S}/contracts ${D}/opt/medtech/edge-analytics/
     find ${D}/opt/medtech/edge-analytics -name "*.py" -exec chmod 0755 {} \;
 
-    # Install Model (Matches MODEL_PATH in .env)
+    # Install the model (MODEL_PATH in edge-analytics.env) and its README, which
+    # credits the public training data as its license asks.
     install -d ${D}/opt/medtech/models
-    if [ -n "${@bb.utils.contains('MACHINE', 'qemuarm64', 'yes', '', d)}" ]; then
-        if [ ! -f ${S}/models/sepsis_model_qemu.tflite ]; then
-            echo "ERROR: sepsis_model_qemu.tflite not found in source repo at ${S}/models/sepsis_model_qemu.tflite" >&2
-            exit 1
-        fi
-        install -m 0644 ${S}/models/sepsis_model_qemu.tflite ${D}/opt/medtech/models/
-    else
-        if [ ! -f ${S}/models/sepsis_model.tflite ]; then
-            echo "ERROR: sepsis_model.tflite not found in source repo at ${S}/models/sepsis_model.tflite" >&2
-            exit 1
-        fi
-        install -m 0644 ${S}/models/sepsis_model.tflite ${D}/opt/medtech/models/
-    fi
+    install -m 0644 ${S}/models/sepsis_model.tflite ${S}/models/README.md ${D}/opt/medtech/models/
 
     # Install Configuration and Systemd Unit
     install -d ${D}${sysconfdir}/medtech

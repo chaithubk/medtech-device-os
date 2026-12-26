@@ -31,7 +31,7 @@ things, so they are not an exact comparison.
 
 ## Do we need an AI chip?
 
-Not today. The sepsis model is a 6 KB file and is expected to run easily on the Raspberry Pi 4's
+Not today. The sepsis model is a 25 KB file and is expected to run easily on the Raspberry Pi 4's
 processor. An AI chip would matter only for a much larger model, such as one that reads raw
 waveforms. It would also need that chip's own tools to convert the model, and new checks that the
 scores still match.
@@ -40,8 +40,7 @@ scores still match.
 
 1. Its Yocto layer, pinned in `yocto/layers.lock`, and a build setting for the board.
 2. A check of anything written for QEMU: the serial port name in
-   `yocto/meta-medtech/recipes-core/firstboot-ssh-setup/`, and the model path in
-   `yocto/meta-medtech/recipes-services/medtech-edge-analytics/`.
+   `yocto/meta-medtech/recipes-core/firstboot-ssh-setup/`.
 3. A license check of the board's start-up and driver files, because some are not open source.
 4. The same tests that run in QEMU, repeated on the board.
 
