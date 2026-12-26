@@ -97,7 +97,7 @@ jobs:
             medtech-system \
             medtech-vitals-publisher \
             medtech-edge-analytics \
-            medtech-clinician-ui 2>&1 | tee build.log
+            medtech-clinician-ui 2>&1 | tee preflight.log
 
       - name: Build image
         timeout-minutes: 320
@@ -106,7 +106,7 @@ jobs:
           cd yocto/build
           source ../poky/oe-init-build-env . > /dev/null 2>&1
           set -o pipefail
-          bitbake -k "${CI_BUILD_IMAGE}" 2>&1 | tee -a build.log
+          bitbake -k "${CI_BUILD_IMAGE}" 2>&1 | tee build.log
 
       - name: Failure forensics
         if: failure()
@@ -114,12 +114,11 @@ jobs:
         with:
           target: raspberrypi4-64
 
-      - name: Build timing report
+      - name: Record build tree sizes
         if: always()
         run: |
           bash scripts/ci-runner-telemetry.sh mark bitbake
           bash scripts/ci-runner-telemetry.sh sizes
-          bash scripts/ci-buildstats-report.sh yocto/build 25 | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Collect Raspberry Pi sstate
         # Everything this build used that the QEMU cache did not provide. Saved from main
@@ -185,6 +184,17 @@ jobs:
           path: artifacts/
           retention-days: 7
           if-no-files-found: error
+
+      - name: Build summary
+        if: always()
+        uses: ./.github/actions/yocto-build-summary
+        with:
+          title: Raspberry Pi 4 image
+          machine: medtech-raspberrypi4-64
+          image_ext: wic.gz
+          images: core-image-medtech=build.log
+          job_status: ${{ job.status }}
+          save_baseline: ${{ github.ref == 'refs/heads/main' && inputs.image_version == '' }}
 
       - name: Runner footprint report
         if: always()

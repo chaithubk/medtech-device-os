@@ -49,24 +49,6 @@ cmd_sizes() {
 
 size_of() { [[ -f "$SIZES" ]] && awk -F'\t' -v n="$1" '$1 == n {print $2}' "$SIZES"; }
 
-ccache_section() {
-  local conf="yocto/build/conf/local.conf" dir=""
-  if [[ -f "$conf" ]] && grep -Eq '^[^#]*INHERIT.*\bccache\b' "$conf"; then
-    dir="$(ls -d yocto/build/tmp/ccache 2>/dev/null || true)"
-  fi
-  if [[ -z "$dir" ]]; then
-    echo "ccache: not enabled. Yocto's sstate cache already reuses task outputs across runs; ccache would compete for the same 10 GB cache."
-    return
-  fi
-  echo "| ccache | Value |"
-  echo "|---|---|"
-  echo "| Directory size | $(human "$(du_bytes "$dir")") |"
-  if command -v ccache >/dev/null; then
-    CCACHE_DIR="$dir" ccache -s 2>/dev/null \
-      | awk -F: 'NF==2 {gsub(/^ +| +$/, "", $1); gsub(/^ +| +$/, "", $2); print "| " $1 " | " $2 " |"}'
-  fi
-}
-
 cmd_report() {
   cmd_mark verify-package-upload
   local flags=() start end prev_t phase t ra ru ma mu
@@ -75,7 +57,7 @@ cmd_report() {
   local elapsed=$((end - start))
 
   {
-    echo "## Runner footprint"
+    echo "<details><summary>Runner time, disk and cache</summary>"
     echo ""
     echo "| Runner | Value |"
     echo "|---|---|"
@@ -137,11 +119,6 @@ cmd_report() {
     fi
     echo ""
 
-    echo "### ccache"
-    echo ""
-    ccache_section
-    echo ""
-
     echo "### Free-tier impact"
     echo ""
     local private="unknown" cache_bytes="" cache_count=""
@@ -170,6 +147,9 @@ cmd_report() {
     echo "| Job time vs ${JOB_LIMIT_MIN} min limit | $((100 * elapsed / 60 / JOB_LIMIT_MIN))% |"
     echo ""
 
+    echo "</details>"
+    echo ""
+
     # Flags: only conditions that need action.
     [[ -z "${CACHE_HIT_KEY:-}" ]] && flags+=("No sstate restored: this was a cold build. Expect about 4 h; keep the nightly running inside the 7-day eviction window.")
     if [[ -n "$cache_bytes" ]] && ((cache_bytes > CACHE_LIMIT_GB * GB * 8 / 10)); then
@@ -188,11 +168,7 @@ cmd_report() {
     if ((elapsed > (JOB_LIMIT_MIN - 60) * 60)); then
       flags+=("Job ran within 60 min of the ${JOB_LIMIT_MIN} min limit.")
     fi
-    if ((${#flags[@]} == 0)); then
-      echo "No free-tier or capacity flags."
-    else
-      for f in "${flags[@]}"; do echo "- :warning: ${f}"; done
-    fi
+    for f in "${flags[@]}"; do echo "- :warning: ${f}"; done
   } >> "$OUT"
 }
 

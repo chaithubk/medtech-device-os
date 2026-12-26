@@ -209,9 +209,6 @@ json.dump({
 PY
   python3 "$REPO_ROOT/tests/e2e/evidence_report.py" \
     --log-dir "$LOG_DIR" --repo-root "$REPO_ROOT" ${MANIFEST:+--manifest "$MANIFEST"} --render-png || true
-  if [[ -n "${GITHUB_STEP_SUMMARY:-}" && -f "$LOG_DIR/evidence.md" ]]; then
-    cat "$LOG_DIR/evidence.md" >> "$GITHUB_STEP_SUMMARY"
-  fi
   write_timings
 }
 
@@ -222,7 +219,7 @@ write_timings() {
   local t_unpack="${T_UNPACK:-n/a}" t_boot="${BOOT_S:-n/a}" t_smoke="${T_SMOKE:-n/a}" t_ui="${T_UI:-n/a}"
   {
     echo ""
-    echo "### E2E stage timings"
+    echo "<details><summary>QEMU smoke timings</summary>"
     echo ""
     echo "| Stage | Seconds |"
     echo "|---|---:|"
@@ -231,6 +228,8 @@ write_timings() {
     echo "| MQTT and HTTP smoke checks | ${t_smoke} |"
     echo "| Dashboard browser check | ${t_ui} |"
     echo "| **Total e2e-qemu.sh** | **${SECONDS}** |"
+    echo ""
+    echo "</details>"
   } >> "$GITHUB_STEP_SUMMARY"
 }
 

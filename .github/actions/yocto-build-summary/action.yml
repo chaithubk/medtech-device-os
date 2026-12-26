@@ -1,0 +1,59 @@
+name: Yocto build summary
+description: >-
+  Write the result, failures, warnings, package and size changes of one Yocto build to
+  the job summary (scripts/ci-build-summary.py). Compares with the last main build,
+  whose package list and image size are kept in a small cache. Call with if: always().
+inputs:
+  title:
+    description: Heading of the summary, usually the target
+    required: true
+  machine:
+    description: Yocto machine name
+    required: true
+  image_ext:
+    description: Image file to measure, such as ext4 or wic.gz
+    required: true
+  images:
+    description: Space-separated IMAGE=LOG pairs; the log is relative to yocto/build
+    required: true
+  job_status:
+    description: Pass job.status
+    required: true
+  save_baseline:
+    description: "'true' on trusted main builds: later builds compare with this one"
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Restore the last main build's package list and size
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: image-baseline
+        key: image-baseline-${{ inputs.machine }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: image-baseline-${{ inputs.machine }}-
+
+    - name: Write the summary
+      shell: bash
+      env:
+        TITLE: ${{ inputs.title }}
+        MACHINE: ${{ inputs.machine }}
+        IMAGE_EXT: ${{ inputs.image_ext }}
+        IMAGES: ${{ inputs.images }}
+        JOB_STATUS: ${{ inputs.job_status }}
+      run: |
+        read -ra images <<< "$IMAGES"
+        # A reporting problem must not fail a good build.
+        python3 scripts/ci-build-summary.py --title "$TITLE" --machine "$MACHINE" \
+          --image-ext "$IMAGE_EXT" --job-status "$JOB_STATUS" \
+          --baseline image-baseline --save-baseline image-baseline-new "${images[@]}" \
+          >> "$GITHUB_STEP_SUMMARY" || echo "::warning::The build summary could not be written"
+        rm -rf image-baseline
+        if [[ -d image-baseline-new ]]; then mv image-baseline-new image-baseline; fi
+
+    - name: Save this build's package list and size
+      if: inputs.save_baseline == 'true' && inputs.job_status == 'success'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: image-baseline
+        key: image-baseline-${{ inputs.machine }}-${{ github.run_id }}-${{ github.run_attempt }}

@@ -117,7 +117,7 @@ jobs:
             medtech-system \
             medtech-vitals-publisher \
             medtech-edge-analytics \
-            medtech-clinician-ui 2>&1 | tee build.log
+            medtech-clinician-ui 2>&1 | tee preflight.log
 
       - name: Build CI image
         # Leave ~70 minutes of the 360-minute job for packaging and the sstate save,
@@ -132,7 +132,7 @@ jobs:
           set -o pipefail
           KEEP_GOING=()
           if [ "${KEEP_GOING_INPUT}" = "true" ]; then KEEP_GOING=(-k); fi
-          bitbake "${KEEP_GOING[@]}" "${CI_BUILD_IMAGE}" 2>&1 | tee -a build.log
+          bitbake "${KEEP_GOING[@]}" "${CI_BUILD_IMAGE}" 2>&1 | tee build.log
 
       - name: Build dev image
         # Reuses every package from the CI image; only adds a second rootfs.
@@ -142,7 +142,7 @@ jobs:
           cd yocto/build
           source ../poky/oe-init-build-env . > /dev/null 2>&1
           set -o pipefail
-          bitbake core-image-medtech-dev 2>&1 | tee -a build.log
+          bitbake core-image-medtech-dev 2>&1 | tee dev-build.log
 
       - name: Failure forensics
         if: failure()
@@ -158,10 +158,6 @@ jobs:
           # rm_work already trims per-recipe workdirs; drop what packaging does not need.
           rm -rf yocto/build/tmp/work yocto/build/tmp/work-shared \
                  yocto/build/tmp/sysroots-components yocto/build/tmp/cache yocto/downloads
-
-      - name: Build timing report
-        if: always()
-        run: bash scripts/ci-buildstats-report.sh yocto/build 25 | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Save sstate cache
         # Only trusted main builds (ci.yml push, nightly.yml) write the cache.
@@ -270,6 +266,17 @@ jobs:
           path: dev-image/
           retention-days: 7
           if-no-files-found: error
+
+      - name: Build summary
+        if: always()
+        uses: ./.github/actions/yocto-build-summary
+        with:
+          title: QEMU arm64 image
+          machine: qemuarm64
+          image_ext: ext4
+          images: core-image-medtech=build.log ${{ inputs.dev_image && 'core-image-medtech-dev=dev-build.log' || '' }}
+          job_status: ${{ job.status }}
+          save_baseline: ${{ inputs.save_cache && github.ref == 'refs/heads/main' }}
 
       - name: Runner footprint report
         if: always()

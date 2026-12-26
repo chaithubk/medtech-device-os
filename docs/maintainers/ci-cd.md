@@ -15,10 +15,11 @@ How device-os is built, verified and released on GitHub-hosted runners. All jobs
 | `release.yml` | manual (Actions → Release) | One-click release train. See [RELEASING.md](../../RELEASING.md) |
 
 ```
-PR / push main ──► ci.yml ──► Detect changes ─┬─► Static checks
-                                              └─► Image build ──► build-image.yml
+PR / push main ──► ci.yml ─┬─► Static checks
+                           └─► Detect changes ──► Image build ──► build-image.yml
                                                                     ├─ Image build (bitbake, SBOM, bundle)
                                                                     ├─ QEMU smoke  (boot + E2E + evidence)
+                                                                    ├─ Fault scenarios (second boot, on a copy)
                                                                     ├─ Device to cloud (against a cloud release)
                                                                     └─ Validation evidence (both results in one table)
 nightly.yml ───────────────────────────────────────► build-image.yml (save cache; monthly: cold, no cache)
@@ -31,14 +32,14 @@ release.yml ─► Plan ─► build-image.yml (read-only cache) ─► Publish 
 |---|---|---|
 | Detect changes | always | Picks the tier from the changed paths (`scripts/ci-yocto-targets.sh`) |
 | Static checks | always | actionlint, reusable-workflow permission ceilings, GitHub Actions pinned to commits, `layers.lock` format, `bash -n` on `scripts/`, service units stay sandboxed (`scripts/check-unit-security.sh`: `systemd-analyze security` exposure at most 2.0), E2E harness compiles, no dev/SDK/Vulkan/Wayland/X11 packages in image recipes |
-| Image build | any non-Markdown change under `yocto/` (recipes, `SRCREV`/`PV` and contract pins, files a recipe installs, conf, classes), the E2E harness, or the image build definition (`build-image.yml`, `yocto-*` and `package-verify-bundle` actions), on PRs and on `main` | Everything in `build-image.yml`, including the QEMU smoke. PRs restore the sstate cache read-only, so a recipe-only change rebuilds little. Stage timings are in the job summaries (runner phases, E2E stages, smoke job) |
+| Image build | any non-Markdown change under `yocto/` (recipes, `SRCREV`/`PV` and contract pins, files a recipe installs, conf, classes), the E2E harness, or the image build definition (`build-image.yml`, `yocto-*` and `package-verify-bundle` actions), on PRs and on `main` | Everything in `build-image.yml`, including the QEMU smoke. PRs restore the sstate cache read-only, so a recipe-only change rebuilds little. Runs at the same time as the static checks |
 | CI Status | always | Fails if any job above failed or was cancelled. This is the one required check |
 
 Superseded PR runs are cancelled. Builds on `main` always finish so the cache is saved.
 
 ## build-image.yml gates
 
-1. **Setup.** Free disk, install host tools, check out the layers pinned in `yocto/layers.lock`, and restore the sstate cache (unless the build is cold).
+1. **Setup.** Install host tools, check out the layers pinned in `yocto/layers.lock`, and restore the sstate cache (unless the build is cold). Preinstalled tools are deleted from the runner only for a cold build or when less than 60 GB is free, because deleting takes minutes.
 2. **Preflight.** `bitbake -c fetch` for the MedTech recipes: fails in minutes on broken metadata, a bad `SRCREV` or an unreachable source.
 3. **Build.** `bitbake -k core-image-medtech` with SPDX always on, so task hashes match the cache. On failure, `.github/actions/yocto-failure-forensics` prints the failed task logs and uploads them.
 4. **Image policy.** The image exists, the manifest contains no `-dbg`/`-dev`/`-staticdev` or debug tools, and the Python runtime passes its sanity check.
@@ -52,7 +53,7 @@ Superseded PR runs are cancelled. Builds on `main` always finish so the cache is
    - the dashboard renders in Chromium.
 
    It uploads `qemu-e2e-evidence-<sha>` for 30 days.
-8. **Fault scenarios.** `scripts/e2e-qemu.sh --scenarios` boots the image again and runs `tests/e2e/device_scenarios.py` on the device: late broker, two patients, bad messages, a silent feed, an edge crash, and the shipped publisher switched to its `critical` scenario until the screen shows HIGH risk. The test files go into a copy of the rootfs, never into the artifact.
+8. **Fault scenarios.** In its own job, `scripts/e2e-qemu.sh --scenarios` boots the image again and runs `tests/e2e/device_scenarios.py` on the device: late broker, two patients, bad messages, a silent feed, an edge crash, and the shipped publisher switched to its `critical` scenario until the screen shows HIGH risk. The test files go into a copy of the rootfs, never into the artifact. It uploads its logs as `fault-scenarios-<sha>` for 30 days.
 9. **Device to cloud.** `scripts/e2e-qemu.sh --cloud` connects the image to a medtech-telemetry-cloud release on the same machine. It uploads the logs and results as `device-to-cloud-<sha>` for 30 days.
 10. **Validation evidence.** Combines the results of 7 and 9 into one `evidence.md`, `.html` and `.png`, uploaded as `validation-evidence-<sha>`. The release notes use it, and a release does not publish unless every check in it passed.
 
@@ -101,10 +102,22 @@ Superseded PR runs are cancelled. Builds on `main` always finish so the cache is
 - **Kernel CVEs are only counted.** The SBOM does not say which drivers are built.
 - **Tool versions** are pinned with hashes in `scripts/cve-scan-requirements.txt`.
 
+## Job summary
+
+Each image build job writes one summary (`scripts/ci-build-summary.py`), in this order:
+
+1. **Result** per image: built or not, build time, share of tasks reused from the cache, and image size with the change from the last `main` build.
+2. **Failures:** recipe, task and the last 20 log lines, or the parse errors.
+3. **Warnings,** each once with a count.
+4. **Packages** added, removed or changed since the last `main` build.
+5. **Details,** collapsed: slowest tasks, layer commits, runner time, disk and cache.
+
+The last `main` build is a package list and an image size in a small cache (`image-baseline-<machine>-*`), written only by `main` builds. When it is missing, the summary says so. `Validation evidence` adds the device test results.
+
 ## Cache rules
 
 - **Writers:** only pushes to `main` (`ci.yml`) and the warm nightly. Pull requests and releases restore read-only, so untrusted content never seeds objects a release reuses.
-- **Key:** `yocto-sstate-<scope>-<layers.lock hash>-<run>`, falling back to the newest entry of the scope. `yocto-sstate-save` prunes to a budget below the 10 GB limit.
+- **Key:** `yocto-sstate-<scope>-<layers.lock hash>-<run>`, falling back to the newest entry of the scope. `yocto-sstate-save` drops superseded objects and does not save above a budget below the 10 GB limit.
 - **Retention:** after a successful save on `main`, the `cache-gc` job in `build-image.yml` deletes every older `yocto-sstate-*` entry and keeps only the newest, so steady state is one entry (about 1.3 GB) instead of one per `main` build.
 - **Raspberry Pi:** a second, small cache (`raspberrypi-sstate-v1-*`) holds only what the QEMU cache does not, mainly the kernel. Builds read it as an sstate mirror. Only `main` writes it, and only when something new was built.
 - **Cold build:** the monthly nightly restores nothing and saves nothing. It is the reproducibility and cache-poisoning check.
@@ -114,9 +127,10 @@ Superseded PR runs are cancelled. Builds on `main` always finish so the cache is
 | Symptom | Where to look |
 |---|---|
 | Static checks red | The failing step's log. actionlint output names file and line |
-| Image build red | The `yocto-debug-failed-recipe` artifact (task logs, run scripts, `bitbake -e`) and the job summary's build timing report |
+| Image build red | **Failures** in the job summary, then the `yocto-debug-<target>` artifact (task logs, run scripts, `bitbake -e`) |
+| Fault scenarios red | The `fault-scenarios-<sha>` artifact: `scenarios.txt`, `console.log` |
 | QEMU smoke red | The `qemu-e2e-evidence-<sha>` artifact: `evidence.png`, `console.log`, `report.json`, `ui-report.json` |
-| Slow job, disk or cache pressure | The job summary's **Runner footprint** report (`scripts/ci-runner-telemetry.sh`): time per phase, disk per phase, build tree sizes, repo cache usage and free-tier flags |
+| Slow job, disk or cache pressure | **Runner time, disk and cache** in the job summary (`scripts/ci-runner-telemetry.sh`): time per phase, disk per phase, build tree sizes, repo cache usage and free-tier flags |
 | Nightly skipped | Expected when `main` has not changed since a green build less than 5 days old |
 
 ## Files
@@ -128,6 +142,7 @@ Superseded PR runs are cancelled. Builds on `main` always finish so the cache is
 | `.github/actions/yocto-setup` | Runner prep, pinned layers, build dir, cache restore |
 | `.github/actions/yocto-sstate-save` | Cache prune and save |
 | `.github/actions/yocto-failure-forensics` | Failed-task diagnostics |
+| `.github/actions/yocto-build-summary`, `scripts/ci-build-summary.py` | Job summary, tested by `tests/test_ci_build_summary.py` |
 | `.github/actions/package-verify-bundle` | Bundle, manifest, checksums |
 | `scripts/e2e-qemu.sh`, `tests/e2e/` | QEMU boot and E2E checks, evidence report |
 | `yocto/layers.lock` | Layer pins used by CI and `scripts/quick-setup.sh` |

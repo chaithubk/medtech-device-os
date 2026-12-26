@@ -73,14 +73,6 @@ runs:
           ! -name .git ! -name meta-oe ! -name meta-python ! -name meta-networking \
           -exec rm -rf {} +
 
-        {
-          echo "### Yocto layers"
-          echo "| Layer | Commit |"
-          echo "| --- | --- |"
-          for layer in poky meta-openembedded meta-timesys; do
-            echo "| ${layer} | \`$(git -C "yocto/${layer}" rev-parse HEAD)\` |"
-          done
-        } | tee -a "$GITHUB_STEP_SUMMARY"
         echo "lock_hash=$(sha256sum yocto/layers.lock | cut -c1-12)" >> "$GITHUB_OUTPUT"
 
     - name: Initialize build directory
