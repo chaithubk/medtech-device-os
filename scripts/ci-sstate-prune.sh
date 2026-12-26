@@ -1,20 +1,14 @@
 #!/usr/bin/env bash
-# Shrink the sstate cache to what this repo actually builds, before saving it to the
-# GitHub Actions cache.
+# Remove superseded objects from the sstate cache before saving it to the GitHub Actions
+# cache. There is no public sstate mirror (SSTATE_MIRRORS in local.conf.sample), so every
+# object was built by this repo and only older duplicates per task are dropped.
 #
-# Objects fetched from the public Yocto sstate mirror are dropped (they can be fetched
-# again for free); objects for recipes that ran real tasks in this build are kept, as
-# are objects restored from the previous cache. Older duplicate objects per task are
-# removed with poky's sstate-cache-management.sh when available.
-#
-# Usage: ci-sstate-prune.sh <build-dir> <sstate-dir> <restored-list-file> <budget-gb>
+# Usage: ci-sstate-prune.sh <sstate-dir> <budget-gb>
 # Prints save=true|false and size_mb=<n> lines for $GITHUB_OUTPUT.
 set -euo pipefail
 
-BUILD_DIR="$1"
-SSTATE_DIR="$2"
-RESTORED_LIST="$3"
-BUDGET_GB="$4"
+SSTATE_DIR="$1"
+BUDGET_GB="$2"
 
 if [[ ! -d "$SSTATE_DIR" ]]; then
   echo "No sstate dir at $SSTATE_DIR" >&2
@@ -23,46 +17,8 @@ if [[ ! -d "$SSTATE_DIR" ]]; then
   exit 0
 fi
 
-# PNs that executed at least one real (non-setscene) task in this build.
-declare -A built=()
-for stats_root in "$BUILD_DIR"/tmp/buildstats/*/; do
-  [[ -d "$stats_root" ]] || continue
-  for pf_dir in "$stats_root"*/; do
-    [[ -d "$pf_dir" ]] || continue
-    if [[ -n "$(find "$pf_dir" -maxdepth 1 -type f -name 'do_*' \
-         ! -name '*_setscene' ! -name 'do_rm_work*' ! -name 'do_build' -print -quit)" ]]; then
-      pf="$(basename "$pf_dir")"
-      pn="$(echo "$pf" | sed -E 's/-[^-]+-r[0-9][0-9.]*$//')"
-      built["$pn"]=1
-    fi
-  done
-done
-echo "Recipes built locally this run: ${#built[@]}" >&2
-
-declare -A restored=()
-if [[ -f "$RESTORED_LIST" ]]; then
-  while IFS= read -r f; do restored["$f"]=1; done < "$RESTORED_LIST"
-fi
-echo "Objects restored from previous cache: ${#restored[@]}" >&2
-
-dropped=0
-while IFS= read -r -d '' f; do
-  rel="${f#"$SSTATE_DIR"/}"
-  [[ -n "${restored[$rel]:-}" ]] && continue
-  name="$(basename "$f")"
-  # sstate:<PN>:<arch>:<PV>:<PR>:<pkgarch>:<version>:<hash>_<task>.tar.zst[.siginfo]
-  pn="$(echo "$name" | cut -d: -f2)"
-  if [[ "$name" == sstate:* && -z "${built[$pn]:-}" ]]; then
-    rm -f "$f"
-    dropped=$((dropped + 1))
-  fi
-done < <(find "$SSTATE_DIR" -type f -print0)
-echo "Dropped ${dropped} objects fetched from the public mirror" >&2
-
-MGMT="$(dirname "$BUILD_DIR")/poky/scripts/sstate-cache-management.sh"
-if [[ -x "$MGMT" ]]; then
-  "$MGMT" --cache-dir="$SSTATE_DIR" --remove-duplicated -y >&2 || echo "sstate-cache-management.sh failed; keeping duplicates" >&2
-fi
+python3 "$(dirname "$SSTATE_DIR")/poky/scripts/sstate-cache-management.py" \
+  --cache-dir="$SSTATE_DIR" --remove-duplicated -y >&2
 find "$SSTATE_DIR" -type d -empty -delete 2>/dev/null || true
 
 size_mb=$(( $(du -sb "$SSTATE_DIR" | cut -f1) / 1024 / 1024 ))

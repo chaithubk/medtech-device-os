@@ -1,6 +1,6 @@
 name: Yocto sstate save
 description: >-
-  Prune yocto/sstate-cache to objects this repo builds locally and save it to the
+  Drop superseded objects from yocto/sstate-cache and save it to the
   GitHub Actions cache if it fits the budget. Call only from trusted refs (main):
   pull requests restore the cache but never write it.
 inputs:
@@ -17,12 +17,11 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Prune sstate to locally built objects
+    - name: Drop superseded sstate objects
       id: prune
       shell: bash
       run: |
-        bash scripts/ci-sstate-prune.sh yocto/build yocto/sstate-cache \
-          "${RUNNER_TEMP}/sstate-restored.txt" "${{ inputs.budget_gb }}" >> "$GITHUB_OUTPUT"
+        bash scripts/ci-sstate-prune.sh yocto/sstate-cache "${{ inputs.budget_gb }}" >> "$GITHUB_OUTPUT"
         echo "lock_hash=$(sha256sum yocto/layers.lock | cut -c1-12)" >> "$GITHUB_OUTPUT"
 
     - name: Save sstate cache
