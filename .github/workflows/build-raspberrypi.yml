@@ -35,7 +35,7 @@ jobs:
       contents: read
       actions: read   # cache usage for the runner footprint report
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
 
       - name: Record job start
         run: bash scripts/ci-runner-telemetry.sh mark start
@@ -56,7 +56,7 @@ jobs:
 
       - name: Restore Raspberry Pi sstate
         # Separate directory, used as a read-only mirror, so the two caches never mix.
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
         with:
           path: yocto/sstate-raspberrypi
           key: raspberrypi-sstate-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -142,7 +142,7 @@ jobs:
 
       - name: Save Raspberry Pi sstate
         if: steps.sstate.outputs.changed == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
         with:
           path: yocto/sstate-raspberrypi
           key: raspberrypi-sstate-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -164,6 +164,7 @@ jobs:
           mapfile -t SBOM < <(find sbom -maxdepth 1 -type f -name '*.spdx.tar.zst')
           [[ ${#SBOM[@]} -eq 1 ]] || { echo "::error::Expected one SPDX SBOM archive, found ${#SBOM[@]}"; exit 1; }
           cp "${SBOM[0]}" "artifacts/${OUTPUT_NAME}.spdx.tar.zst"
+          cp -L "$DEPLOY/$NAME.json" "artifacts/${OUTPUT_NAME}.vex.json"  # read by cve-scan.yml
           (cd artifacts && sha256sum -- * > SHA256SUMS)
           ls -lh artifacts
 
@@ -176,7 +177,7 @@ jobs:
             "${GITHUB_SHA:0:12}" "${IMAGE_VERSION_INPUT}"
 
       - name: Upload image
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: raspberrypi4-image-medtech
           path: artifacts/

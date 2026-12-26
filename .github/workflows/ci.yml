@@ -42,7 +42,7 @@ jobs:
       # true when a change touches the dev image or the access policy it overrides.
       dev_image: ${{ steps.check.outputs.dev_image }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
           fetch-depth: 0
 
@@ -90,7 +90,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
 
       - name: Lint workflows (actionlint)
         uses: ./.github/actions/lint-workflows
@@ -98,6 +98,16 @@ jobs:
       - name: Reusable workflow permissions
         # GitHub only rejects a too-narrow caller when that caller runs; release.yml rarely does.
         run: python3 scripts/check-reusable-permissions.py
+
+      - name: Actions pinned to commits
+        # A tag can be moved to other code. Keep the version in a comment for Dependabot.
+        run: |
+          set -euo pipefail
+          if grep -rnE '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]*[^.[:space:]]' .github --include='*.yml' \
+              | grep -vE 'uses:[[:space:]]*[^@[:space:]]+@[0-9a-f]{40}([[:space:]]|$)'; then
+            echo "::error::Pin the actions above to a full commit SHA, with the version as a comment"
+            exit 1
+          fi
 
       - name: Validate pinned layer lock
         run: |

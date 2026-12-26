@@ -42,7 +42,7 @@ runners only: 4 vCPU, no KVM, a 6 h job limit, and a 10 GB Actions cache evicted
 | Promote an rc's assets to final | Two tags would share one build |
 | kas for layer management | Extra tooling for three layers |
 | Daily nightly | Mostly rebuilds an unchanged tree |
-| CVE scan in every release | Scarthgap `cve-check` NVD fetches are slow on runners; Vigiles stays opt-in locally |
+| CVE scan in every release | Scarthgap `cve-check` NVD fetches are slow on runners; Vigiles stays opt-in locally. `cve-scan.yml` checks the finished SBOMs every night instead |
 
 ## Consequences and mitigations
 

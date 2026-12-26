@@ -60,7 +60,7 @@ jobs:
       contents: read
       actions: read   # cache usage for the runner footprint report
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
 
       - name: Record job start
         run: bash scripts/ci-runner-telemetry.sh mark start
@@ -209,6 +209,12 @@ jobs:
             exit 1
           fi
 
+      - name: Collect CVE status
+        # Read by cve-scan.yml together with the SBOM.
+        run: |
+          mkdir -p artifacts/cve
+          cp -L "yocto/build/tmp/deploy/images/qemuarm64/${CI_BUILD_IMAGE}-qemuarm64.rootfs.json" artifacts/cve/vex.json
+
       - name: Package and verify release bundle
         # Fails if the rootfs is missing; verifies bundle, manifest and SHA256SUMS.
         uses: ./.github/actions/package-verify-bundle
@@ -219,7 +225,7 @@ jobs:
           ssh_mode: public-hardened
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: qemu-image-medtech
           path: artifacts/
@@ -256,7 +262,7 @@ jobs:
 
       - name: Upload dev image
         if: inputs.dev_image && inputs.upload_dev_image
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: qemu-image-medtech-dev
           path: dev-image/
@@ -324,7 +330,7 @@ jobs:
       contents: read
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
 
       - name: Mark job start
         run: echo "T_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -335,7 +341,7 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends qemu-system-arm
           qemu-system-aarch64 --version | head -1
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
         with:
           python-version: '3.11'
 
@@ -345,7 +351,7 @@ jobs:
           python -m playwright install --with-deps chromium
 
       - name: Download image artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
         with:
           name: qemu-image-medtech
           path: artifacts
@@ -391,7 +397,7 @@ jobs:
       # check and its result, and the dashboard as rendered. Kept as long as the image.
       - name: Upload E2E evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: qemu-e2e-evidence-${{ github.sha }}
           path: e2e-logs/
@@ -409,9 +415,9 @@ jobs:
       contents: read
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
           repository: chaithubk/medtech-telemetry-cloud
           ref: v3.0.0
@@ -422,7 +428,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends qemu-system-arm
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
         with:
           python-version: '3.11'
 
@@ -436,7 +442,7 @@ jobs:
         working-directory: medtech-telemetry-cloud
 
       - name: Download image artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
         with:
           name: qemu-image-medtech
           path: artifacts
@@ -454,7 +460,7 @@ jobs:
       # is the cloud page showing the device's data.
       - name: Upload logs and screenshot
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: device-to-cloud-${{ github.sha }}
           path: e2e-logs/
@@ -472,9 +478,9 @@ jobs:
       contents: read
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
         with:
           python-version: '3.11'
 
@@ -484,19 +490,19 @@ jobs:
           python -m playwright install --with-deps chromium
 
       - name: Download image artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
         with:
           name: qemu-image-medtech
           path: artifacts
 
       - name: Download on-device results
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
         with:
           name: qemu-e2e-evidence-${{ github.sha }}
           path: evidence
 
       - name: Download device-to-cloud results
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
         with:
           name: device-to-cloud-${{ github.sha }}
           path: cloud
@@ -511,7 +517,7 @@ jobs:
           cat evidence/evidence.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload validation evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: validation-evidence-${{ github.sha }}
           path: |
