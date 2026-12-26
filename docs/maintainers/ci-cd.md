@@ -11,6 +11,7 @@ How device-os is built, verified and released on GitHub-hosted runners. All jobs
 | `build-raspberrypi.yml` | called by the workflows below, manual | Raspberry Pi 4 SD card image |
 | `build-all-targets.yml` | pull requests with the `build-all-targets` label | Adds the Raspberry Pi 4 image to a PR |
 | `nightly.yml` | every 3 days, the 1st of the month (cold), manual | Keeps the cache warm and proves `main` still builds and boots from source |
+| `cve-scan.yml` | every night, manual | Checks the newest `main` images for known vulnerabilities, without building |
 | `release.yml` | manual (Actions → Release) | One-click release train. See [RELEASING.md](../../RELEASING.md) |
 
 ```
@@ -29,7 +30,7 @@ release.yml ─► Plan ─► build-image.yml (read-only cache) ─► Publish 
 | Job | Runs when | What it proves |
 |---|---|---|
 | Detect changes | always | Picks the tier from the changed paths (`scripts/ci-yocto-targets.sh`) |
-| Static checks | always | actionlint, reusable-workflow permission ceilings, `layers.lock` format, `bash -n` on `scripts/`, service units stay sandboxed (`scripts/check-unit-security.sh`: `systemd-analyze security` exposure at most 2.0), E2E harness compiles, no dev/SDK/Vulkan/Wayland/X11 packages in image recipes |
+| Static checks | always | actionlint, reusable-workflow permission ceilings, GitHub Actions pinned to commits, `layers.lock` format, `bash -n` on `scripts/`, service units stay sandboxed (`scripts/check-unit-security.sh`: `systemd-analyze security` exposure at most 2.0), E2E harness compiles, no dev/SDK/Vulkan/Wayland/X11 packages in image recipes |
 | Image build | any non-Markdown change under `yocto/` (recipes, `SRCREV`/`PV` and contract pins, files a recipe installs, conf, classes), the E2E harness, or the image build definition (`build-image.yml`, `yocto-*` and `package-verify-bundle` actions), on PRs and on `main` | Everything in `build-image.yml`, including the QEMU smoke. PRs restore the sstate cache read-only, so a recipe-only change rebuilds little. Stage timings are in the job summaries (runner phases, E2E stages, smoke job) |
 | CI Status | always | Fails if any job above failed or was cancelled. This is the one required check |
 
@@ -82,9 +83,23 @@ Superseded PR runs are cancelled. Builds on `main` always finish so the cache is
 |---|---|---|
 | Not started on a real board | A good build does not prove that it boots | Test on a Pi 4 and record the result in [board options](../reference/board-options.md) |
 | No hardware clock | Time is wrong after power-up until the network provides it, so vitals get wrong timestamps and TLS can fail | Add a clock module, or hold the services until time is synced |
-| No known-vulnerability (CVE) scan, on either image | The SBOM lists versions but nothing checks them | Check the finished SBOMs in the nightly with [sbom-cve-check](https://sbom-cve-check.readthedocs.io/en/latest/sbom.html), which needs no image build. ADR-006 rejected Yocto's `cve-check` for every release because its downloads are slow |
+| CVE scan reports only | Nobody is alerted to a new serious CVE, and known false alarms stay in the list | Review the first reports, record what does not apply with `CVE_STATUS`, then fail the scan on new critical ones |
 | Source code of the GPL packages is not attached to releases, on either image | Sharing GPL binaries requires offering their source | Add Yocto's `archiver` output to releases |
 | The SBOM leaves out the closed Broadcom boot firmware | It is not an installed package, so `create-spdx` does not see it | Record its version by hand; the pin is in `meta-raspberrypi` |
+
+## CVE scan
+
+`cve-scan.yml` runs every night, also when `main` has not changed, because new CVEs are published every day. It builds nothing. For each image it:
+
+1. finds the newest image artifact built on `main`;
+2. runs [sbom-cve-check](https://sbom-cve-check.readthedocs.io/) on its SBOM, with the CVE lists of NVD and cve.org;
+3. leaves out what Yocto already patched, using `vex.json` from the same build;
+4. writes a summary to the run page and uploads the full list as `cve-report-<image>` for 30 days.
+
+- **Red means the scan could not run**, not that it found a CVE. Read the summary for findings.
+- **Matches go by version number.** Check whether a CVE applies to this device before acting. Record one that does not apply with `CVE_STATUS` in the recipe.
+- **Kernel CVEs are only counted.** The SBOM does not say which drivers are built.
+- **Tool versions** are pinned with hashes in `scripts/cve-scan-requirements.txt`.
 
 ## Cache rules
 
