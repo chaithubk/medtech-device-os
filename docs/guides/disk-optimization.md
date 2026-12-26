@@ -2,7 +2,7 @@
 
 ## Problem
 
-GitHub Actions runners have limited disk space (~14 GB available after OS). Yocto builds can easily exceed this, especially when building:
+GitHub Actions runners have limited disk space (about 86 GB free in December 2026, 14 GB when most of this page was written). A cold Yocto build grows quickly, especially when building:
 - GCC toolchain and SDK
 - Debug symbols for all packages
 - Development packages (-dev, -staticdev)
@@ -69,15 +69,9 @@ Automatically deletes build artifacts after each recipe completes. **Use only as
 ### 3. **CI/CD Workflow** (`build-image.yml`)
 
 #### **Pre-build disk cleanup**
-```bash
-sudo rm -rf /usr/share/dotnet      # ~2 GB
-sudo rm -rf /usr/local/lib/android # ~8 GB
-sudo rm -rf /opt/ghc               # ~1-2 GB
-sudo rm -rf /opt/hostedtoolcache/CodeQL # ~1-2 GB
-sudo docker image prune -af        # ~1-2 GB
-```
-
-**Result:** ~12-15 GB freed before build starts
+A runner starts with about 86 GB free, which is enough for a build with a warm cache, so
+`yocto-setup` deletes nothing. For a cold build, or below 60 GB free, it removes .NET, the
+Android SDK, GHC, the hosted tool cache and Docker images.
 
 #### **sstate caching**
 - Only `sstate-cache` and the hash-equivalence DB are cached; `downloads` come from the Yocto mirrors
@@ -90,9 +84,7 @@ sudo docker image prune -af        # ~1-2 GB
 
 | Component | Before Optimization | After Optimization |
 |-----------|--------------------:|-------------------:|
-| GitHub runner base | 14 GB available | 14 GB available |
-| Pre-build cleanup | 0 GB freed | **+12 GB freed** |
-| **Available for build** | **14 GB** | **26 GB** |
+| Free on the runner | 14 GB | 86 GB, more after the cold-build cleanup |
 | Yocto `tmp/` directory | ~12-15 GB | ~8-10 GB |
 | `downloads/` cache | ~2-3 GB | ~2-3 GB |
 | `sstate-cache/` | ~8-10 GB | ~8-10 GB |
