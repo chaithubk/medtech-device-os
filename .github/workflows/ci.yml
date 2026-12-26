@@ -35,7 +35,7 @@ env:
 jobs:
   detect-changes:
     name: Detect changes
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     outputs:
       # none | image. PRs run the same image build and QEMU smoke as main.
       build_mode: ${{ steps.check.outputs.build_mode }}
@@ -86,7 +86,7 @@ jobs:
 
   static:
     name: Static checks
-    # 24.04 ships systemd 255; `systemd-analyze security --offline` needs >= 252.
+    # `systemd-analyze security --offline` needs systemd >= 252.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -198,7 +198,7 @@ jobs:
       - detect-changes
       - static
       - image
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       - name: Summarize

@@ -38,7 +38,7 @@ concurrency:
 jobs:
   plan:
     name: Plan release
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       tag: ${{ steps.version.outputs.tag }}
@@ -184,7 +184,7 @@ jobs:
   publish:
     name: Publish release
     needs: [plan, build, raspberrypi]
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     # Required reviewers on this environment make every publish a deliberate approval.
     environment: release

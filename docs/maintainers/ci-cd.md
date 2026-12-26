@@ -1,6 +1,6 @@
 # CI/CD pipeline
 
-How device-os is built, verified and released on GitHub-hosted runners. All jobs run on free public runners (`ubuntu-22.04`), and the sstate cache lives in the free Actions cache (10 GB per repository).
+How device-os is built, verified and released on GitHub-hosted runners. All jobs run on free public runners (`ubuntu-24.04`), and the sstate cache lives in the free Actions cache (10 GB per repository).
 
 ## Workflows
 

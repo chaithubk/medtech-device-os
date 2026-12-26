@@ -25,7 +25,7 @@ jobs:
     if: >-
       contains(github.event.pull_request.labels.*.name, 'build-all-targets')
       && (github.event.action != 'labeled' || github.event.label.name == 'build-all-targets')
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       ci_mode: ${{ steps.mode.outputs.mode }}
