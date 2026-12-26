@@ -147,6 +147,8 @@ jobs:
       - name: Failure forensics
         if: failure()
         uses: ./.github/actions/yocto-failure-forensics
+        with:
+          target: qemuarm64
 
       - name: Free build tree (keep deploy and sstate)
         if: always()
