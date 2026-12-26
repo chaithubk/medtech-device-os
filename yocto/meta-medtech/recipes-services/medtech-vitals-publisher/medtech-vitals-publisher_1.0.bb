@@ -7,10 +7,10 @@ PV = "2.5.0"
 
 inherit systemd
 
-# v2.5.0: contract v3.1.0 (matches medtech-platform docker-compose.yml)
-SRCREV = "43efe985ad50b12e1a78e4cfacf329fe722a5cff"
+# Candidate: medtech-vitals-publisher PR 65, no schema copy in the service repo.
+SRCREV = "97355b42a050dc257d28abe63fce974f019dff67"
 SRC_URI = " \
-    git://github.com/chaithubk/medtech-vitals-publisher.git;protocol=https;branch=main \
+    git://github.com/chaithubk/medtech-vitals-publisher.git;protocol=https;branch=refactor/contract-schema-source \
     file://vitals-publisher.service \
     file://vitals-publisher.env \
 "
