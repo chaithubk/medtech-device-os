@@ -3,7 +3,8 @@
 #
 #   ci-runner-telemetry.sh mark <phase>   record time and disk at the end of a phase
 #   ci-runner-telemetry.sh sizes          record build tree sizes (call before cleanup)
-#   ci-runner-telemetry.sh report         write the Markdown report to $GITHUB_STEP_SUMMARY
+#   ci-runner-telemetry.sh report         write the Markdown report to $SUMMARY_FILE,
+#                                         or to the job summary when that is not set
 #
 # Data lives in $RUNNER_TEMP/telemetry. Every subcommand exits 0: telemetry must
 # never fail a build. Optional inputs for report: CACHE_HIT_KEY, SSTATE_BUDGET_GB,
@@ -13,8 +14,8 @@ set -uo pipefail
 DIR="${RUNNER_TEMP:-/tmp}/telemetry"
 MARKS="$DIR/marks.tsv"
 SIZES="$DIR/sizes.tsv"
-OUT="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
-mkdir -p "$DIR"
+OUT="${SUMMARY_FILE:-${GITHUB_STEP_SUMMARY:-/dev/stdout}}"
+mkdir -p "$DIR" "$(dirname "$OUT")"
 
 GB=$((1024 * 1024 * 1024))
 CACHE_LIMIT_GB=10        # free Actions cache allowance per repository
@@ -48,24 +49,6 @@ cmd_sizes() {
 }
 
 size_of() { [[ -f "$SIZES" ]] && awk -F'\t' -v n="$1" '$1 == n {print $2}' "$SIZES"; }
-
-ccache_section() {
-  local conf="yocto/build/conf/local.conf" dir=""
-  if [[ -f "$conf" ]] && grep -Eq '^[^#]*INHERIT.*\bccache\b' "$conf"; then
-    dir="$(ls -d yocto/build/tmp/ccache 2>/dev/null || true)"
-  fi
-  if [[ -z "$dir" ]]; then
-    echo "ccache: not enabled. Yocto's sstate cache already reuses task outputs across runs; ccache would compete for the same 10 GB cache."
-    return
-  fi
-  echo "| ccache | Value |"
-  echo "|---|---|"
-  echo "| Directory size | $(human "$(du_bytes "$dir")") |"
-  if command -v ccache >/dev/null; then
-    CCACHE_DIR="$dir" ccache -s 2>/dev/null \
-      | awk -F: 'NF==2 {gsub(/^ +| +$/, "", $1); gsub(/^ +| +$/, "", $2); print "| " $1 " | " $2 " |"}'
-  fi
-}
 
 cmd_report() {
   cmd_mark verify-package-upload
@@ -137,11 +120,6 @@ cmd_report() {
     fi
     echo ""
 
-    echo "### ccache"
-    echo ""
-    ccache_section
-    echo ""
-
     echo "### Free-tier impact"
     echo ""
     local private="unknown" cache_bytes="" cache_count=""
@@ -188,11 +166,7 @@ cmd_report() {
     if ((elapsed > (JOB_LIMIT_MIN - 60) * 60)); then
       flags+=("Job ran within 60 min of the ${JOB_LIMIT_MIN} min limit.")
     fi
-    if ((${#flags[@]} == 0)); then
-      echo "No free-tier or capacity flags."
-    else
-      for f in "${flags[@]}"; do echo "- :warning: ${f}"; done
-    fi
+    for f in "${flags[@]}"; do echo "- :warning: ${f}"; done
   } >> "$OUT"
 }
 

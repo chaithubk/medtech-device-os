@@ -30,7 +30,6 @@ runs:
       run: |
         set -euo pipefail
         export PACKAGE_GZIP_LEVEL=1
-        export PACKAGE_HEARTBEAT_SECONDS=30
 
         # Build packaging command with optional parameters.
         PACKAGE_CMD=(

@@ -5,13 +5,12 @@ description: >-
   task logs, run scripts and bitbake -e output. Call with if: failure().
 inputs:
   build_dir:
-    description: Yocto build directory containing build.log
+    description: Yocto build directory containing the bitbake logs (*.log)
     required: false
     default: yocto/build
-  artifact_name:
-    description: Name of the uploaded debug artifact
-    required: false
-    default: yocto-debug-failed-recipe
+  target:
+    description: Target name for the uploaded artifact, so two failed targets in one run do not clash
+    required: true
 runs:
   using: composite
   steps:
@@ -21,7 +20,7 @@ runs:
       run: |
         set +e
         echo "=== FAILED TASKS ==="
-        grep -nE "ERROR: Task \([^)]*\) failed|ERROR:" build.log 2>/dev/null | tail -n 40
+        cat ./*.log | grep -nE "ERROR: Task \([^)]*\) failed|ERROR:" | tail -n 40
 
         echo ""
         echo "=== HOST TOOL VERSIONS ==="
@@ -29,7 +28,7 @@ runs:
           "$t" --version 2>/dev/null | head -n 1
         done
 
-        FAILED_BB="$(grep -E "ERROR: Task \([^)]*\.bb:[^)]+\) failed" build.log 2>/dev/null | tail -n 1 \
+        FAILED_BB="$(cat ./*.log | grep -E "ERROR: Task \([^)]*\.bb:[^)]+\) failed" | tail -n 1 \
           | sed -E 's#.*Task \(([^)]*\.bb):[^)]*\).*#\1#')"
         FAILED_PN="$(basename "${FAILED_BB:-}" .bb)"
         FAILED_PN="${FAILED_PN%_*}"
@@ -38,7 +37,7 @@ runs:
         echo "=== FAILED RECIPE: ${FAILED_PN:-<unknown>} ==="
 
         # Logfiles bitbake names explicitly, then the newest task logs of the failed recipe.
-        grep -oE "Logfile of failure stored in: [^ ]+" build.log 2>/dev/null | awk '{print $NF}' | sort -u \
+        cat ./*.log | grep -oE "Logfile of failure stored in: [^ ]+" | awk '{print $NF}' | sort -u \
           | while read -r log; do echo "--- ${log}"; tail -n 120 "$log"; done
         if [[ -n "$FAILED_PN" ]]; then
           find tmp/work -type f -path "*/${FAILED_PN}/*/temp/log.do_*" 2>/dev/null | sort | tail -n 6 \
@@ -54,7 +53,7 @@ runs:
         OUT="${GITHUB_WORKSPACE}/artifacts-debug"
         mkdir -p "$OUT"
         cd "${{ inputs.build_dir }}"
-        cp build.log "$OUT/" 2>/dev/null
+        cp ./*.log "$OUT/" 2>/dev/null
         echo "FAILED_PN=${FAILED_PN:-}" > "$OUT/failed-recipe-summary.txt"
         if [[ -n "${FAILED_PN:-}" ]]; then
           for pattern in "temp/log.do_*" "temp/run.do_*" "build/config.log"; do
@@ -68,7 +67,7 @@ runs:
     - name: Upload failed recipe logs
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
-        name: ${{ inputs.artifact_name }}
+        name: yocto-debug-${{ inputs.target }}
         path: artifacts-debug/
         retention-days: 14
         if-no-files-found: warn

@@ -117,7 +117,7 @@ jobs:
             medtech-system \
             medtech-vitals-publisher \
             medtech-edge-analytics \
-            medtech-clinician-ui 2>&1 | tee build.log
+            medtech-clinician-ui 2>&1 | tee preflight.log
 
       - name: Build CI image
         # Leave ~70 minutes of the 360-minute job for packaging and the sstate save,
@@ -132,7 +132,7 @@ jobs:
           set -o pipefail
           KEEP_GOING=()
           if [ "${KEEP_GOING_INPUT}" = "true" ]; then KEEP_GOING=(-k); fi
-          bitbake "${KEEP_GOING[@]}" "${CI_BUILD_IMAGE}" 2>&1 | tee -a build.log
+          bitbake "${KEEP_GOING[@]}" "${CI_BUILD_IMAGE}" 2>&1 | tee build.log
 
       - name: Build dev image
         # Reuses every package from the CI image; only adds a second rootfs.
@@ -142,11 +142,13 @@ jobs:
           cd yocto/build
           source ../poky/oe-init-build-env . > /dev/null 2>&1
           set -o pipefail
-          bitbake core-image-medtech-dev 2>&1 | tee -a build.log
+          bitbake core-image-medtech-dev 2>&1 | tee dev-build.log
 
       - name: Failure forensics
         if: failure()
         uses: ./.github/actions/yocto-failure-forensics
+        with:
+          target: qemuarm64
 
       - name: Free build tree (keep deploy and sstate)
         if: always()
@@ -156,10 +158,6 @@ jobs:
           # rm_work already trims per-recipe workdirs; drop what packaging does not need.
           rm -rf yocto/build/tmp/work yocto/build/tmp/work-shared \
                  yocto/build/tmp/sysroots-components yocto/build/tmp/cache yocto/downloads
-
-      - name: Build timing report
-        if: always()
-        run: bash scripts/ci-buildstats-report.sh yocto/build 25 | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Save sstate cache
         # Only trusted main builds (ci.yml push, nightly.yml) write the cache.
@@ -269,12 +267,36 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+      - name: Build summary
+        if: always()
+        uses: ./.github/actions/yocto-build-summary
+        env:
+          SUMMARY_FILE: summary/1-build.md
+        with:
+          title: QEMU arm64 image
+          machine: qemuarm64
+          image_ext: ext4
+          images: core-image-medtech=build.log ${{ inputs.dev_image && 'core-image-medtech-dev=dev-build.log' || '' }}
+          job_status: ${{ job.status }}
+          save_baseline: ${{ inputs.save_cache && github.ref == 'refs/heads/main' }}
+
       - name: Runner footprint report
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           CACHE_HIT_KEY: ${{ steps.setup.outputs.cache_hit_key }}
+          SUMMARY_FILE: summary/2-runner.md
         run: bash scripts/ci-runner-telemetry.sh report
+
+      - name: Upload the summary part
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: summary-build
+          path: summary/
+          retention-days: 1
+          if-no-files-found: ignore
+          overwrite: true
 
   cache-gc:
     name: Prune old sstate cache entries
@@ -302,11 +324,6 @@ jobs:
             echo "No entry for ${SCOPE_PREFIX}; nothing to prune."
             exit 0
           fi
-          {
-            echo "### sstate cache entries"
-            echo "| Key | Size | Action |"
-            echo "|---|---:|---|"
-          } >> "$GITHUB_STEP_SUMMARY"
           freed=0
           while IFS=$'\t' read -r id key size; do
             [[ -z "$id" ]] && continue
@@ -317,9 +334,9 @@ jobs:
               action="deleted"
               freed=$((freed + size))
             fi
-            echo "| \`${key}\` | $(numfmt --to=iec --suffix=B "$size") | ${action} |" >> "$GITHUB_STEP_SUMMARY"
+            echo "${key} ($(numfmt --to=iec --suffix=B "$size")): ${action}"
           done <<< "$entries"
-          echo "Freed $(numfmt --to=iec --suffix=B "$freed")" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Freed $(numfmt --to=iec --suffix=B "$freed")"
 
   qemu-e2e:
     name: QEMU smoke
@@ -331,9 +348,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-
-      - name: Mark job start
-        run: echo "T_START=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Install QEMU
         run: |
@@ -356,42 +370,16 @@ jobs:
           name: qemu-image-medtech
           path: artifacts
 
-      - name: Mark E2E start
-        run: echo "T_E2E=$(date +%s)" >> "$GITHUB_ENV"
-
       - name: Boot image and run smoke checks
         env:
           E2E_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SUMMARY_FILE: summary/5-smoke-timings.md
         run: |
+          mkdir -p summary
           bash scripts/e2e-qemu.sh \
             --bundle "artifacts/${CI_BUILD_IMAGE}-qemuarm64-bundle.tar.gz" \
             --sums artifacts/SHA256SUMS \
             --log-dir e2e-logs
-
-      # Second boot, on a copy of the rootfs with test-only units, so the smoke above
-      # still tests exactly what ships.
-      - name: Fault scenarios on the image
-        run: |
-          bash scripts/e2e-qemu.sh --scenarios \
-            --bundle "artifacts/${CI_BUILD_IMAGE}-qemuarm64-bundle.tar.gz" \
-            --sums artifacts/SHA256SUMS \
-            --check-timeout 900 \
-            --log-dir e2e-logs/scenarios
-
-      - name: Smoke stage timings
-        if: always()
-        run: |
-          now=$(date +%s)
-          {
-            echo ""
-            echo "### QEMU smoke job timings"
-            echo ""
-            echo "| Stage | Seconds |"
-            echo "|---|---:|"
-            echo "| Install QEMU, Python and Chromium, download image | $(( ${T_E2E:-$now} - ${T_START:-$now} )) |"
-            echo "| Boot and E2E (scripts/e2e-qemu.sh) | $(( now - ${T_E2E:-$now} )) |"
-            echo "| **Total after checkout** | **$(( now - ${T_START:-$now} ))** |"
-          } >> "$GITHUB_STEP_SUMMARY"
 
       # evidence.png / evidence.html: image identity, component versions, every
       # check and its result, and the dashboard as rendered. Kept as long as the image.
@@ -403,6 +391,70 @@ jobs:
           path: e2e-logs/
           retention-days: 30
           if-no-files-found: warn
+
+      - name: Upload the summary part
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: summary-smoke
+          path: summary/
+          retention-days: 1
+          if-no-files-found: ignore
+          overwrite: true
+
+  scenarios:
+    name: Fault scenarios
+    # Boots a copy of the rootfs with test-only units, so QEMU smoke still tests exactly
+    # what ships. Its own job because it takes longest.
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Install QEMU
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-arm
+
+      - name: Download image artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: qemu-image-medtech
+          path: artifacts
+
+      - name: Fault scenarios on the image
+        env:
+          SUMMARY_FILE: summary/3-scenarios.md
+        run: |
+          mkdir -p summary
+          bash scripts/e2e-qemu.sh --scenarios \
+            --bundle "artifacts/${CI_BUILD_IMAGE}-qemuarm64-bundle.tar.gz" \
+            --sums artifacts/SHA256SUMS \
+            --check-timeout 900 \
+            --log-dir e2e-logs
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: fault-scenarios-${{ github.sha }}
+          path: e2e-logs/
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Upload the summary part
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: summary-scenarios
+          path: summary/
+          retention-days: 1
+          if-no-files-found: ignore
+          overwrite: true
 
   cloud-e2e:
     name: Device to cloud
@@ -514,7 +566,8 @@ jobs:
           rm -f evidence/evidence.*
           python tests/e2e/evidence_report.py --log-dir evidence --cloud-log-dir cloud --repo-root . \
             --manifest "artifacts/${CI_BUILD_IMAGE}-qemuarm64-manifest.json" --render-png
-          cat evidence/evidence.md >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p summary
+          cp evidence/evidence.md summary/4-evidence.md
 
       - name: Upload validation evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -525,3 +578,55 @@ jobs:
             evidence/os-release.txt
           retention-days: 30
           if-no-files-found: error
+
+      - name: Upload the summary part
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: summary-evidence
+          path: summary/
+          retention-days: 1
+          if-no-files-found: ignore
+          overwrite: true
+
+  summary:
+    name: Summary
+    # GitHub shows one summary section per job. The jobs above upload their parts, and only
+    # this job writes to the run page, so everything is in one section.
+    needs: [build, qemu-e2e, scenarios, cloud-e2e, evidence]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read   # results and durations of the jobs
+
+    steps:
+      - name: Download the summary parts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: summary-*
+          path: summary
+          merge-multiple: true
+
+      - name: Write the summary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "| Job | Result | Time |"
+            echo "|---|---|---:|"
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" --jq '
+              .jobs[]
+              | select(.conclusion != "skipped" and (.name | endswith("Summary") | not))
+              | [ "[\(.name | split(" / ") | last)](\(.html_url))",
+                  (if .conclusion == "success" then "✅ passed"
+                   elif .status != "completed" then "⏳ running"
+                   else "❌ \(.conclusion)" end),
+                  (if .completed_at then (.completed_at | fromdate) - (.started_at | fromdate)
+                   | "\(. / 60 | floor)m \(. % 60)s" else "" end) ]
+              | "| " + join(" | ") + " |"' \
+              || echo "| Job results could not be read | | |"
+            echo ""
+            shopt -s nullglob
+            for part in summary/*.md; do cat "$part"; echo ""; done
+          } | tee -a "$GITHUB_STEP_SUMMARY"

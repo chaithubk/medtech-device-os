@@ -164,6 +164,9 @@ jobs:
       - name: Python syntax (E2E harness)
         run: python3 -m py_compile tests/e2e/*.py
 
+      - name: Build summary tests
+        run: python3 -m unittest tests/test_ci_build_summary.py
+
       - name: No dev, SDK or display-stack packages in image recipes
         run: |
           set -euo pipefail
@@ -177,9 +180,8 @@ jobs:
 
   image:
     name: Image build
-    needs:
-      - detect-changes
-      - static
+    # Does not wait for the static checks: CI Status needs both, so nothing merges early.
+    needs: detect-changes
     if: needs.detect-changes.outputs.build_mode == 'image'
     uses: ./.github/workflows/build-image.yml
     with:

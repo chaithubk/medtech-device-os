@@ -209,20 +209,17 @@ json.dump({
 PY
   python3 "$REPO_ROOT/tests/e2e/evidence_report.py" \
     --log-dir "$LOG_DIR" --repo-root "$REPO_ROOT" ${MANIFEST:+--manifest "$MANIFEST"} --render-png || true
-  if [[ -n "${GITHUB_STEP_SUMMARY:-}" && -f "$LOG_DIR/evidence.md" ]]; then
-    cat "$LOG_DIR/evidence.md" >> "$GITHUB_STEP_SUMMARY"
-  fi
   write_timings
 }
 
 # Per-stage wall time for the job summary, so the cost of the smoke can be tuned.
 # Stages that did not run (boot timeout, skipped browser check) show n/a.
 write_timings() {
-  [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] || return 0
+  [[ -n "${SUMMARY_FILE:-}" ]] || return 0
   local t_unpack="${T_UNPACK:-n/a}" t_boot="${BOOT_S:-n/a}" t_smoke="${T_SMOKE:-n/a}" t_ui="${T_UI:-n/a}"
   {
     echo ""
-    echo "### E2E stage timings"
+    echo "### QEMU smoke timings"
     echo ""
     echo "| Stage | Seconds |"
     echo "|---|---:|"
@@ -231,7 +228,7 @@ write_timings() {
     echo "| MQTT and HTTP smoke checks | ${t_smoke} |"
     echo "| Dashboard browser check | ${t_ui} |"
     echo "| **Total e2e-qemu.sh** | **${SECONDS}** |"
-  } >> "$GITHUB_STEP_SUMMARY"
+  } >> "$SUMMARY_FILE"
 }
 
 # 2. Vitals schema pinned by the image, not whatever the contract repo's main holds.
@@ -340,8 +337,8 @@ if [[ $SCENARIOS -eq 1 ]]; then
     sleep 3
   done
   cat "$RESULTS"
-  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-    { echo ""; echo "### Fault scenarios on the image"; echo ""; sed -n 's/^SCENARIO \(PASS\|FAIL\)/- \1/p' "$RESULTS"; } >> "$GITHUB_STEP_SUMMARY"
+  if [[ -n "${SUMMARY_FILE:-}" ]]; then
+    { echo ""; echo "### Fault scenarios on the image"; echo ""; sed -n 's/^SCENARIO PASS/- ✅/p; s/^SCENARIO FAIL/- ❌/p' "$RESULTS"; } >> "$SUMMARY_FILE"
   fi
   if grep -q '^SCENARIO FAIL' "$RESULTS"; then die "fault scenarios failed (see $CONSOLE_LOG)"; fi
   if grep -E '\[FAILED\]' "$CONSOLE_LOG"; then die "systemd units failed"; fi
