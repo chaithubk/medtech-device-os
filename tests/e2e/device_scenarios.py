@@ -261,6 +261,26 @@ def alarms(dev):
     wait_for("alarm monitoring to return", lambda: ui_state()["alarms"]["available"], 120)
 
 
+def stopped_heart(dev):
+    """A measured 0 is a stopped heart: it raises HIGH alarms instead of being rejected."""
+    patient, labels = "alarm-arrest", {"Heart rate low", "Breathing rate low"}
+
+    def send_stopped():
+        dev.send_raw(json.dumps(dev.vital(patient, hr=0.0, respiratory_rate=0.0)))
+
+    dev.score(patient)
+    send_stopped()
+    send_stopped()
+    raised = wait_for("the alarms on screen", lambda: labels <= (shown := alarms_shown(patient)).keys() and shown)
+    check({raised[label]["priority"] for label in labels} == {"HIGH"}, f"not HIGH: {raised}")
+    # Edge scores the median of FILTER_SAMPLES, which is 0 from the third stopped sample.
+    send_stopped()
+    state = wait_for("no risk", lambda: (s := ui_shows(patient)) and not s["prediction"]["available"] and s)
+    check(state["vitals"]["hr"] == "0", f"the stopped heart is not on screen: {state['vitals']}")
+    dev.score(patient)
+    wait_for("the risk to return", lambda: ui_shows(patient)["prediction"]["available"])
+
+
 def stale_feed(dev):
     fresh = dev.score("stale-feed", HEALTHY)
     for _ in range(3):
@@ -348,7 +368,8 @@ def main():
     failed = False
     dev = None
     scenarios = (
-        late_broker, two_patients, bad_message, alarms, stale_feed, edge_crash, ui_hang, publisher_returns, high_risk,
+        late_broker, two_patients, bad_message, alarms, stopped_heart, stale_feed, edge_crash, ui_hang,
+        publisher_returns, high_risk,
     )  # fmt: skip
     for scenario in scenarios:
         try:

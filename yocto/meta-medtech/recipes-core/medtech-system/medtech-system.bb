@@ -2,19 +2,19 @@ DESCRIPTION = "MedTech System Base - installs layout, users and base dependencie
 SUMMARY = "MedTech system base package"
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
-PV = "3.1.0"
+PV = "3.2.0"
 
 inherit systemd
 
-# medtech-telemetry-contract v3.1.0 tag: adds the alarm state, event and ack schemas.
-SRCREV = "ddd42db074e551ee05deb379f9f77538ff0fd9a3"
+# medtech-telemetry-contract v3.2.0 tag: accepts a measured 0, such as a stopped heart.
+SRCREV = "cdb556eade005f11692324c87aee28f5bf9569ec"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-telemetry-contract.git;protocol=https;nobranch=1 \
     file://medtech-system.conf \
     file://medtech-contract-info \
     file://medtech-watchdog.conf \
 "
-VITALS_CONTRACT_VERSION = "v3.1.0"
+VITALS_CONTRACT_VERSION = "v3.2.0"
 VITALS_SCHEMA_FILE = "${VITALS_CONTRACT_VERSION}.json"
 
 # Runtime dependencies shared by all medtech services
