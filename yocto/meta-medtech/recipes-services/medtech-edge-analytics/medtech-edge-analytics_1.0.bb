@@ -1,12 +1,13 @@
 DESCRIPTION = "MedTech Edge Analytics - Sepsis detection service"
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
-PV = "2.11.1"
+PV = "2.12.0"
 
 inherit systemd
 
-# v2.11.1: sepsis model v6. The model and src/ must come from the same commit.
-SRCREV = "738953d49fced933400b63f855483f8ba5649c4b"
+# v2.12.0: alarms on a stopped heart and on a worsening patient; sepsis model v6.
+# The model and src/ must come from the same commit.
+SRCREV = "38e5cba479b47db9d1545b5931bb3aefa03c2697"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-edge-analytics.git;protocol=https;branch=main \
     file://medtech-edge-analytics.service \
