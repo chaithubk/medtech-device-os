@@ -371,6 +371,7 @@ if [[ "$BACKGROUND" -eq 0 ]]; then
   echo "First boot: paste your SSH public key here when asked."
   echo "To sign in, run the SSH command above in a second terminal. The login"
   echo "prompt on this console accepts no password."
+  echo "Keep this terminal open. Closing it switches the device off."
   echo "Exit QEMU: Ctrl+A then X"
   echo
   exec "${QEMU_CMD[@]}"

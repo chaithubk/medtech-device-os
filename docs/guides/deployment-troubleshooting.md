@@ -385,20 +385,24 @@ sudo ss -ltnp 'sport = :8080'
 
 ## WSL2 specific issues
 
-### SSH works in WSL but not from Windows host
+### Windows cannot reach the device
 
-WSL2 uses a NAT network. To access port 2222 from Windows:
+A browser on Windows reaches the dashboard in three steps:
 
-```powershell
-# In an elevated PowerShell window:
-netsh interface portproxy add v4tov4 listenport=2222 listenaddress=0.0.0.0 connectport=2222 connectaddress=<WSL2-IP>
+```text
+Windows localhost:8080  →  WSL2 localhost:8080  →  QEMU  →  device port 8080
 ```
 
-Get WSL2 IP:
-```bash
-# In WSL2
-ip addr show eth0 | grep 'inet '
-```
+The first port is the one the script prints, for example 8081 when 8080 is taken. The device
+port is always 8080. SSH works the same way, from port 2222 to device port 22.
+
+WSL2 does the first step by itself. If `curl http://localhost:8080/healthz` answers in Ubuntu
+but the page does not open on Windows:
+
+1. Open http://127.0.0.1:8080/ with the printed port.
+2. Check that `%UserProfile%\.wslconfig` does not contain `localhostForwarding=false`.
+3. Shut the device down, run `wsl --shutdown` in PowerShell and start again. This stops
+   everything that runs in WSL, including Docker containers.
 
 ### QEMU crashes immediately in WSL2
 
