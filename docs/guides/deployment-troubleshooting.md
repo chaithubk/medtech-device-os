@@ -367,23 +367,26 @@ mosquitto_sub -t "test/#" -v
 
 ---
 
-## Port 2222 already in use
+## Port 2222 or 8080 already in use
 
-**Symptom:**
-```
-qemu-system-aarch64: -netdev user,...: could not set up host forwarding rule
-```
-Or SSH connects to the wrong host.
+`download-and-run-qemu.sh` and `run-qemu.sh` use the next free port when a default is
+taken and print the ports they use. They stop only when a port you chose is taken:
 
-**Solution:**
+```
+Host port 8080 (dashboard) is already in use. Choose another with MEDTECH_UI_HOST_PORT=<port>
+```
+
+To choose both ports:
+
 ```bash
-# Find what is using port 2222
-ss -tlnp | grep 2222
+MEDTECH_UI_HOST_PORT=8081 bash scripts/download-and-run-qemu.sh --ssh-port 2223
+```
 
-# Kill the conflicting process (replace PID with the actual PID)
-kill <PID>
+To see what holds a port:
 
-# Or use a different port (requires script modification or run-qemu.sh editing)
+```bash
+docker ps --filter publish=8080
+sudo ss -ltnp 'sport = :8080'
 ```
 
 ---

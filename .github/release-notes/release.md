@@ -30,7 +30,7 @@ On the device, `/usr/lib/os-release` reports `IMAGE_VERSION={{VERSION}}` and `BU
    bash scripts/download-and-run-qemu.sh --release {{TAG}}
    ```
 
-3. Open the clinician dashboard at <http://localhost:8080/>.
+3. Open the clinician dashboard at the address the script prints, by default <http://localhost:8080/>.
 
 ---
 

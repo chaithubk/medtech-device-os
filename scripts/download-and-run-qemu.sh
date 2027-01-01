@@ -16,14 +16,19 @@ Options:
   --background       Run QEMU in background and wait for SSH
   --no-wait-ssh      Skip SSH readiness check in background mode
   --memory <mb>      RAM in megabytes (default: 256)
+  --ssh-port <port>  Host port for SSH (default: 2222, or the next free port)
   --repo <owner/repo>
                      GitHub repository (default: auto-detected from git remote)
   --dry-run          Resolve and print QEMU command without running it
   -h, --help         Show this help
 
+Environment:
+  MEDTECH_UI_HOST_PORT
+                     Host port for the dashboard (default: 8080, or the next free port)
+
 Default behavior:
   - Launches QEMU with serial console attached to this terminal
-  - SSH is optional / secondary via: ssh -p 2222 medadmin@localhost
+  - SSH is optional / secondary via the command printed before boot
 EOF
 }
 
@@ -47,6 +52,7 @@ GRAPHICS=0
 BACKGROUND=0
 NO_WAIT_SSH=0
 MEMORY_MB=256
+SSH_PORT=""
 REPO=""
 DRY_RUN=0
 QEMU_PID=""
@@ -61,12 +67,43 @@ while [[ $# -gt 0 ]]; do
     --background) BACKGROUND=1; shift ;;
     --no-wait-ssh) NO_WAIT_SSH=1; shift ;;
     --memory) MEMORY_MB="${2:-256}"; shift 2 ;;
+    --ssh-port) SSH_PORT="${2:-}"; [[ -n "$SSH_PORT" ]] || die "--ssh-port needs a port"; shift 2 ;;
     --repo) REPO="${2:-}"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "Unknown argument: $1" ;;
   esac
 done
+
+# Bind the port the way the real launch does. Under WSL2 a port can be held outside
+# the distribution, where ss and lsof do not see it.
+port_is_free() {
+  local out
+  out="$(echo quit | qemu-system-aarch64 -machine none -nodefaults -display none -monitor stdio \
+    -netdev "user,id=probe,hostfwd=tcp:127.0.0.1:$1-:1" 2>&1)" || true
+  [[ "$out" != *"host forwarding rule"* ]]
+}
+
+# pick_port <name> <port> <non-empty if the user chose it> <how to choose another>
+# Prints the port to use. A default port falls back to the next free one of ten; a
+# port the user chose is used or refused.
+pick_port() {
+  local name="$1" port="$2" chosen="$3" hint="$4" candidate
+  [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( port <= 65535 )) || die "Invalid $name port: $port"
+  if port_is_free "$port"; then
+    echo "$port"
+    return
+  fi
+  [[ -z "$chosen" ]] || die "Host port $port ($name) is already in use. Choose another with $hint"
+  for (( candidate = port + 1; candidate <= port + 10; candidate++ )); do
+    if port_is_free "$candidate"; then
+      log "Host port $port ($name) is already in use; using $candidate instead" >&2
+      echo "$candidate"
+      return
+    fi
+  done
+  die "Host ports $port-$((port + 10)) ($name) are all in use. Choose another with $hint"
+}
 
 detect_repo() {
   local remote_url
@@ -106,6 +143,10 @@ require_cmd sha256sum
 require_cmd tar
 require_cmd qemu-system-aarch64
 
+# Before the download, so a port problem shows at once.
+SSH_PORT="$(pick_port SSH "${SSH_PORT:-2222}" "${SSH_PORT:+1}" "--ssh-port <port>")"
+UI_PORT="$(pick_port dashboard "${MEDTECH_UI_HOST_PORT:-8080}" "${MEDTECH_UI_HOST_PORT:+1}" "MEDTECH_UI_HOST_PORT=<port>")"
+
 WORKDIR_ABS="$(realpath -m "$WORKDIR")"
 mkdir -p "$WORKDIR_ABS"
 
@@ -135,7 +176,7 @@ fi
 
 RELEASE_JSON="$WORKDIR_ABS/release.json"
 log "Fetching release metadata from: $API_URL"
-curl -fsSL \
+curl -fsSL --retry 3 --connect-timeout 15 --max-time 60 \
   -H "Accept: application/vnd.github+json" \
   -H "X-GitHub-Api-Version: 2022-11-28" \
   "$API_URL" -o "$RELEASE_JSON" || die "Failed to fetch release metadata"
@@ -271,7 +312,7 @@ QEMU_CMD=(
   -drive "id=disk0,file=$ROOTFS,if=none,format=raw"
   -device virtio-blk-pci,drive=disk0,romfile=
   -device virtio-net-pci,netdev=net0,mac=52:54:00:12:34:02,romfile=
-  -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:${MEDTECH_UI_HOST_PORT:-8080}-:8080
+  -netdev user,id=net0,hostfwd=tcp:127.0.0.1:${SSH_PORT}-:22,hostfwd=tcp:127.0.0.1:${UI_PORT}-:8080
   -device qemu-xhci
   -device usb-tablet
   -device usb-kbd
@@ -300,9 +341,9 @@ echo "============================================================"
 echo "Release  : $RESOLVED_TAG"
 echo "Memory   : ${MEMORY_MB} MB"
 echo "Mode     : $([[ "$BACKGROUND" -eq 1 ]] && echo background/ssh || echo serial-console)"
-echo "SSH      : ssh -i ~/.ssh/id_medtech -p 2222 medadmin@localhost"
-echo "SCP      : scp -P 2222 file medadmin@localhost:/path/"
-echo "Dashboard: http://localhost:${MEDTECH_UI_HOST_PORT:-8080}/"
+echo "SSH      : ssh -i ~/.ssh/id_medtech -p ${SSH_PORT} medadmin@localhost"
+echo "SCP      : scp -P ${SSH_PORT} file medadmin@localhost:/path/"
+echo "Dashboard: http://localhost:${UI_PORT}/"
 echo "============================================================"
 echo
 
@@ -330,7 +371,7 @@ if ! kill -0 "$QEMU_PID" 2>/dev/null; then
 fi
 
 if [[ "$NO_WAIT_SSH" -eq 0 ]]; then
-  log "Waiting for SSH on 127.0.0.1:2222"
+  log "Waiting for SSH on 127.0.0.1:${SSH_PORT}"
   timeout=90
   elapsed=0
   while (( elapsed < timeout )); do
@@ -342,11 +383,11 @@ if [[ "$NO_WAIT_SSH" -eq 0 ]]; then
       exit 1
     fi
 
-    if bash -c "echo >/dev/tcp/127.0.0.1/2222" 2>/dev/null; then
+    if bash -c "echo >/dev/tcp/127.0.0.1/${SSH_PORT}" 2>/dev/null; then
       log "SSH daemon is responding"
       echo
       echo "Connect now:"
-      echo "  ssh -i ~/.ssh/id_medtech -p 2222 medadmin@localhost"
+      echo "  ssh -i ~/.ssh/id_medtech -p ${SSH_PORT} medadmin@localhost"
       echo
       break
     fi

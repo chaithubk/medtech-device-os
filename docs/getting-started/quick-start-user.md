@@ -28,7 +28,8 @@ Without a clone:
 
 ```bash
 mkdir -p ~/medtech-device && cd ~/medtech-device
-curl -fLO https://raw.githubusercontent.com/chaithubk/medtech-device-os/main/scripts/download-and-run-qemu.sh
+curl -fL --connect-timeout 15 --max-time 60 -H "Accept: application/vnd.github.raw" -o download-and-run-qemu.sh \
+  https://api.github.com/repos/chaithubk/medtech-device-os/contents/scripts/download-and-run-qemu.sh
 bash download-and-run-qemu.sh --repo chaithubk/medtech-device-os --memory 1024
 ```
 
@@ -38,7 +39,9 @@ In a clone, the script finds the repository itself:
 bash scripts/download-and-run-qemu.sh --memory 1024
 ```
 
-The script downloads the release, verifies its SHA256 checksums and boots QEMU with the device's serial console in this terminal. Port 8080 must be free. To use another port, for example next to the medtech-platform stack, put `MEDTECH_UI_HOST_PORT=8081` before the command.
+The script downloads the release, verifies its SHA256 checksums and boots QEMU with the device's serial console in this terminal.
+
+It prints the SSH command and the dashboard address before it boots. The defaults are ports 2222 and 8080. If one is taken, the script uses the next free port and says so; use the printed port in the steps below. To choose the ports yourself, put `MEDTECH_UI_HOST_PORT=<port>` before the command or add `--ssh-port <port>`.
 
 ---
 
@@ -76,7 +79,7 @@ journalctl -u medtech-edge-analytics -f     # Ctrl+C to stop
 
 Expected: a line such as `Prediction: risk=11.7% (LOW)` about every 10 seconds.
 
-On the host, open the dashboard at http://localhost:8080/ or check it with:
+On the host, open the dashboard at the printed address, by default http://localhost:8080/, or check it with:
 
 ```bash
 curl http://localhost:8080/healthz          # {"ok": true, "stream": "Connected", ...}
@@ -144,6 +147,9 @@ Each GitHub Release contains:
 ---
 
 ## Troubleshooting
+
+**The script download stops with a timeout:**
+→ Your network does not reach `api.github.com`, which the script also needs to find the release. Check with `curl -sSI --max-time 15 https://api.github.com`; a VPN, proxy or firewall is the usual cause
 
 **SSH connection refused after boot:**
 → See [../guides/deployment-troubleshooting.md](../guides/deployment-troubleshooting.md)

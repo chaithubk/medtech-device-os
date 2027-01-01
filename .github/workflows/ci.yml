@@ -165,7 +165,7 @@ jobs:
         run: python3 -m py_compile tests/e2e/*.py
 
       - name: Build summary tests
-        run: python3 -m unittest tests/test_ci_build_summary.py
+        run: python3 -m unittest tests/test_ci_build_summary.py tests/test_qemu_ports.py
 
       - name: No dev, SDK or display-stack packages in image recipes
         run: |
