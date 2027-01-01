@@ -422,7 +422,7 @@ bash scripts/generate-sbom.sh
 
 ### `process-sbom.sh`
 
-Post-processes SBOM for CI validation.
+Post-processes SBOM for CI validation. Collects only the SBOM of `IMAGE` (default `core-image-medtech`) on `MACHINE` (default `qemuarm64`), and exits with an error unless exactly one SPDX archive matches.
 
 ### `verify-image.sh`
 

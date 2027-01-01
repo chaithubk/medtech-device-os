@@ -12,6 +12,9 @@ SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 BUILD_DIR="$PROJECT_ROOT/yocto/build"
 MACHINE="${MACHINE:-qemuarm64}"
+# Only this image's SBOM is collected. A job that also builds core-image-medtech-dev
+# leaves its SBOM in the same deploy directory; it must not end up in the artifact.
+IMAGE="${IMAGE:-core-image-medtech}"
 IMG_DIR="$BUILD_DIR/tmp/deploy/images/$MACHINE"
 OUTPUT_DIR="$PROJECT_ROOT/sbom"
 
@@ -19,12 +22,12 @@ echo "=== Processing Yocto SPDX SBOM ==="
 echo ""
 
 if [ ! -d "$IMG_DIR" ]; then
-    echo "WARNING: image deploy directory not found: $IMG_DIR"
-    echo "SPDX SBOM will not be included in artifacts."
-    exit 0
+    echo "ERROR: image deploy directory not found: $IMG_DIR" >&2
+    exit 1
 fi
 
 mkdir -p "$OUTPUT_DIR"
+echo "Image  : $IMAGE"
 echo "Source : $IMG_DIR"
 echo "Output : $OUTPUT_DIR"
 echo ""
@@ -33,12 +36,24 @@ echo ""
 #   <IMAGE_NAME>.spdx.tar.zst    (index + per-recipe/package SPDX 2.2 documents)
 #   <IMAGE_NAME>.spdx.index.json (when present)
 # <IMAGE_LINK_NAME>.spdx.* are symlinks to the same files; copy regular files only.
+# IMAGE_NAME starts with "<image>-<machine>.", so core-image-medtech-dev-<machine>.* is
+# not matched when IMAGE is core-image-medtech.
 IMG_COUNT=0
 while IFS= read -r -d '' f; do
     cp "$f" "$OUTPUT_DIR/"
     IMG_COUNT=$((IMG_COUNT + 1))
-done < <(find "$IMG_DIR" -maxdepth 1 -type f \( -name "*.spdx.tar.zst" -o -name "*.spdx.index.json" -o -name "*.spdx.json" \) -print0)
+done < <(find "$IMG_DIR" -maxdepth 1 -type f -name "${IMAGE}-${MACHINE}.*" \( -name "*.spdx.tar.zst" -o -name "*.spdx.index.json" -o -name "*.spdx.json" \) -print0)
 [ "$IMG_COUNT" -gt 0 ] && echo "  Image SBOM : $IMG_COUNT file(s) copied"
+
+# Exactly one image SBOM archive, or the build stops here with the reason. Zero means
+# IMAGE or MACHINE does not match what bitbake built (for example after a rename);
+# more than one means IMAGE_NAME no longer tells two images apart.
+ARCHIVES=$(find "$IMG_DIR" -maxdepth 1 -type f -name "${IMAGE}-${MACHINE}.*.spdx.tar.zst" | wc -l)
+if [ "$ARCHIVES" -ne 1 ]; then
+    echo "ERROR: expected one SPDX archive for ${IMAGE} on ${MACHINE} in $IMG_DIR, found ${ARCHIVES}" >&2
+    find "$IMG_DIR" -maxdepth 1 -name '*.spdx.tar.zst' -printf '  %f\n' >&2
+    exit 1
+fi
 
 # Legacy layout: an spdx/ subdirectory under the image deploy dir.
 JSON_COUNT=0
