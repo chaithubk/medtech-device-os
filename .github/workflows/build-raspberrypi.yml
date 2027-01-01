@@ -161,7 +161,7 @@ jobs:
           for ext in wic.gz wic.bmap manifest; do
             cp -L "$DEPLOY/$NAME.$ext" "artifacts/${OUTPUT_NAME}.$ext"
           done
-          MACHINE="$MACHINE_NAME" bash scripts/process-sbom.sh
+          IMAGE="${CI_BUILD_IMAGE}" MACHINE="$MACHINE_NAME" bash scripts/process-sbom.sh
           mapfile -t SBOM < <(find sbom -maxdepth 1 -type f -name '*.spdx.tar.zst')
           [[ ${#SBOM[@]} -eq 1 ]] || { echo "::error::Expected one SPDX SBOM archive, found ${#SBOM[@]}"; exit 1; }
           cp "${SBOM[0]}" "artifacts/${OUTPUT_NAME}.spdx.tar.zst"

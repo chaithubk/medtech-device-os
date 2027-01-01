@@ -193,7 +193,7 @@ jobs:
 
       - name: Collect and require SPDX SBOM
         run: |
-          bash scripts/process-sbom.sh
+          IMAGE="${CI_BUILD_IMAGE}" bash scripts/process-sbom.sh
           mkdir -p artifacts/spdx
           [[ -d sbom ]] && find sbom -maxdepth 1 -type f -exec cp {} artifacts/spdx/ \;
           COUNT=$(find artifacts/spdx -maxdepth 1 -type f | wc -l)
