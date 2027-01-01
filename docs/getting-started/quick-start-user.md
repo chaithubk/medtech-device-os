@@ -24,12 +24,18 @@ In a clone, `bash scripts/setup-host-qemu-prereqs.sh` installs the same QEMU pac
 
 ## Step 1: Download and boot the latest release
 
-Without a clone:
+Without a clone, download the script once:
 
 ```bash
 mkdir -p ~/medtech-device && cd ~/medtech-device
 curl -fL --connect-timeout 15 --max-time 60 -H "Accept: application/vnd.github.raw" -o download-and-run-qemu.sh \
   https://api.github.com/repos/chaithubk/medtech-device-os/contents/scripts/download-and-run-qemu.sh
+```
+
+Then start the device:
+
+```bash
+cd ~/medtech-device
 bash download-and-run-qemu.sh --repo chaithubk/medtech-device-os --memory 1024
 ```
 
@@ -43,6 +49,12 @@ The script downloads the release, verifies its SHA256 checksums and boots QEMU w
 
 It prints the SSH command and the dashboard address before it boots. The defaults are ports 2222 and 8080. If one is taken, the script uses the next free port and says so; use the printed port in the steps below. To choose the ports yourself, put `MEDTECH_UI_HOST_PORT=<port>` before the command or add `--ssh-port <port>`.
 
+### Start it again
+
+Run the same start command from the same folder. The script downloads a release only once and starts the same device, with its SSH key and data. When a newer release is out, it downloads that and starts a new device. To stay on one release, add `--release <tag>`.
+
+To start over with a new device, add `--fresh`. This deletes the current device with its SSH key and data.
+
 ---
 
 ## Step 2: Add your SSH key on first boot
@@ -51,13 +63,15 @@ The boot stops on the serial console until you provide a public key. There is no
 
 1. In another terminal, run `cat ~/.ssh/id_medtech.pub` and copy the whole line.
 2. In the serial console, press Enter, paste the line and press Enter again.
-3. Connect from the other terminal:
+3. Sign in from the other terminal:
 
    ```bash
    ssh -i ~/.ssh/id_medtech -p 2222 medadmin@localhost
    ```
 
-Each run of the script unpacks a fresh device, so it asks for the key again. If SSH reports a changed host key, run `ssh-keygen -R '[localhost]:2222'`.
+The console then shows `qemuarm64 login:`. Leave it: no user on the release image has a password, so every login there fails. The only account is `medadmin`, over SSH with your key. Keep the console open, because closing it stops the device.
+
+The device keeps the key, so later runs do not ask again. A new device does. If SSH then reports a changed host key, run `ssh-keygen -R '[localhost]:2222'`.
 
 Details and troubleshooting: [First-Boot SSH Key Provisioning](../guides/first-boot-setup.md).
 
@@ -96,7 +110,7 @@ From the SSH session:
 sudo shutdown -h now
 ```
 
-Or press **Ctrl+A then X** in the QEMU terminal window.
+Or press **Ctrl+A then X** in the QEMU terminal window. That is like pulling the plug, so prefer the shutdown.
 
 ---
 
@@ -116,7 +130,7 @@ bash scripts/download-and-run-qemu.sh --memory 1024
 
 ### Free the disk space
 
-The download stays in `qemu-release/` in the folder you started from. Delete that folder when you are done.
+The download and the device stay in `qemu-release/` in the folder you started from. Delete that folder when you are done.
 
 ---
 

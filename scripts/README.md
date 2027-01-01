@@ -46,7 +46,7 @@ bash scripts/setup-host-qemu-prereqs.sh --no-install
 - Uses the next free port when a default is taken; choose with `--ssh-port` and `MEDTECH_UI_HOST_PORT`
 - **Automatically waits for SSH daemon** (up to 60 seconds, with progress)
 - Shows a formatted boot info box with credentials and access methods
-- Cleans up the work directory on exit unless `--keep` is set
+- Downloads a release once and starts the same device on later runs; `--fresh` starts a new one
 
 ```bash
 # Download and boot the latest release (SSH wait included)
@@ -55,17 +55,14 @@ bash scripts/download-and-run-qemu.sh
 # Boot a specific release version
 bash scripts/download-and-run-qemu.sh --release v1.2.3
 
-# Direct serial console access (interactive terminal, no SSH wait)
-bash scripts/download-and-run-qemu.sh --console
-
 # Skip SSH wait (for CI/automation)
-bash scripts/download-and-run-qemu.sh --no-wait-ssh
+bash scripts/download-and-run-qemu.sh --background --no-wait-ssh
 
 # Boot with more memory
 bash scripts/download-and-run-qemu.sh --memory 512
 
-# Keep artifacts after exit
-bash scripts/download-and-run-qemu.sh --keep
+# Start a new device (deletes the current one with its SSH key and data)
+bash scripts/download-and-run-qemu.sh --fresh
 
 # Preview QEMU command without booting
 bash scripts/download-and-run-qemu.sh --dry-run

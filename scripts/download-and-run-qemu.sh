@@ -10,8 +10,9 @@ Usage:
 
 Options:
   --release <tag>    GitHub Release tag to download, or "latest" (default: latest)
-  --workdir <path>   Work directory for downloads (default: ./qemu-release)
-  --keep             Keep downloaded artifacts after QEMU exits
+  --workdir <path>   Folder for the download and the device (default: ./qemu-release)
+  --fresh            Start a new device; deletes the current one with its SSH key and data
+  --keep             No effect; the folder is always kept
   --graphics         Enable graphical display instead of serial console
   --background       Run QEMU in background and wait for SSH
   --no-wait-ssh      Skip SSH readiness check in background mode
@@ -27,6 +28,8 @@ Environment:
                      Host port for the dashboard (default: 8080, or the next free port)
 
 Default behavior:
+  - Downloads a release once; later runs start the same device again
+  - A different release, such as a newer latest, starts a new device
   - Launches QEMU with serial console attached to this terminal
   - SSH is optional / secondary via the command printed before boot
 EOF
@@ -47,7 +50,7 @@ require_cmd() {
 
 RELEASE_TAG="latest"
 WORKDIR="./qemu-release"
-KEEP=0
+FRESH=0
 GRAPHICS=0
 BACKGROUND=0
 NO_WAIT_SSH=0
@@ -62,7 +65,8 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --release) RELEASE_TAG="${2:-}"; shift 2 ;;
     --workdir) WORKDIR="${2:-}"; shift 2 ;;
-    --keep) KEEP=1; shift ;;
+    --fresh) FRESH=1; shift ;;
+    --keep) shift ;;  # accepted for older instructions
     --graphics) GRAPHICS=1; shift ;;
     --background) BACKGROUND=1; shift ;;
     --no-wait-ssh) NO_WAIT_SSH=1; shift ;;
@@ -156,11 +160,6 @@ cleanup() {
     kill "$QEMU_PID" 2>/dev/null || true
     wait "$QEMU_PID" 2>/dev/null || true
   fi
-
-  if [[ "$KEEP" -eq 0 && -d "$WORKDIR_ABS" ]]; then
-    log "Cleaning up work directory: $WORKDIR_ABS"
-    rm -rf "$WORKDIR_ABS"
-  fi
 }
 trap cleanup EXIT
 
@@ -244,9 +243,6 @@ download_file() {
   [[ -s "$output" ]] || die "Downloaded $label is empty: $output"
 }
 
-BUNDLE_FILE="$WORKDIR_ABS/$(basename "$BUNDLE_URL")"
-download_file "$BUNDLE_URL" "$BUNDLE_FILE" "bundle"
-
 if [[ -n "$MANIFEST_URL" ]]; then
   MANIFEST_FILE="$WORKDIR_ABS/$(basename "$MANIFEST_URL")"
   download_file "$MANIFEST_URL" "$MANIFEST_FILE" "manifest"
@@ -255,6 +251,19 @@ fi
 if [[ -n "$SUMS_URL" ]]; then
   SUMS_FILE="$WORKDIR_ABS/SHA256SUMS"
   download_file "$SUMS_URL" "$SUMS_FILE" "SHA256SUMS"
+else
+  rm -f "$WORKDIR_ABS/SHA256SUMS"
+fi
+
+BUNDLE_FILE="$WORKDIR_ABS/$(basename "$BUNDLE_URL")"
+bundle_is_verified() {
+  [[ -f "$BUNDLE_FILE" && -f "$WORKDIR_ABS/SHA256SUMS" ]] || return 1
+  (cd "$WORKDIR_ABS" && grep -F "$(basename "$BUNDLE_FILE")" SHA256SUMS | sha256sum -c --status) 2>/dev/null
+}
+if bundle_is_verified; then
+  log "Bundle already downloaded: $BUNDLE_FILE"
+else
+  download_file "$BUNDLE_URL" "$BUNDLE_FILE" "bundle"
 fi
 
 if [[ -f "$WORKDIR_ABS/SHA256SUMS" ]]; then
@@ -269,9 +278,19 @@ else
 fi
 
 EXTRACT_DIR="$WORKDIR_ABS/extracted"
-mkdir -p "$EXTRACT_DIR"
-log "Extracting bundle to: $EXTRACT_DIR"
-tar -xzf "$BUNDLE_FILE" -C "$EXTRACT_DIR" || die "Failed to extract bundle"
+# Names the bundle the device was unpacked from. Written last, so a partly unpacked
+# device is not reused.
+DEVICE_STAMP="$EXTRACT_DIR/.bundle-sha256"
+BUNDLE_SHA="$(sha256sum < "$BUNDLE_FILE")"
+if [[ "$FRESH" -eq 0 && -f "$DEVICE_STAMP" && "$(cat "$DEVICE_STAMP")" == "$BUNDLE_SHA" ]]; then
+  log "Starting the existing device; it keeps its SSH key and data (--fresh starts a new one)"
+else
+  log "Unpacking a new device to: $EXTRACT_DIR"
+  rm -rf "$EXTRACT_DIR"
+  mkdir -p "$EXTRACT_DIR"
+  tar -xzf "$BUNDLE_FILE" -C "$EXTRACT_DIR" || die "Failed to extract bundle"
+  echo "$BUNDLE_SHA" > "$DEVICE_STAMP"
+fi
 
 KERNEL="$(find "$EXTRACT_DIR" -type f -name 'Image-qemuarm64.bin' | head -n 1 || true)"
 [[ -n "$KERNEL" ]] || KERNEL="$(find "$EXTRACT_DIR" -type f -name 'Image' | head -n 1 || true)"
@@ -349,6 +368,9 @@ echo
 
 if [[ "$BACKGROUND" -eq 0 ]]; then
   echo "Serial console attached to this terminal."
+  echo "First boot: paste your SSH public key here when asked."
+  echo "To sign in, run the SSH command above in a second terminal. The login"
+  echo "prompt on this console accepts no password."
   echo "Exit QEMU: Ctrl+A then X"
   echo
   exec "${QEMU_CMD[@]}"

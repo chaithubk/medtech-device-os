@@ -146,12 +146,7 @@ the serial console output appears in the same terminal.
 
 2. **Press Enter** to trigger a login prompt if the console appears stuck.
 
-3. **Use --console flag** to ensure serial console is attached:
-   ```bash
-   bash scripts/download-and-run-qemu.sh --console
-   ```
-
-4. **Check for QEMU errors in the terminal output** — look for lines starting
+3. **Check for QEMU errors in the terminal output** — look for lines starting
    with `qemu-system-aarch64:` which indicate hardware configuration problems.
 
 ---
@@ -186,7 +181,7 @@ the serial console output appears in the same terminal.
 4. **Re-download the release** (image may be corrupted):
    ```bash
    rm -rf ./qemu-release
-   bash scripts/download-and-run-qemu.sh --keep
+   bash scripts/download-and-run-qemu.sh
    ```
 
 ---
@@ -220,11 +215,8 @@ bash scripts/download-and-run-qemu.sh
 
 **Solution:**
 ```bash
-# Retry (the script resumes from scratch)
+# Retry; a partial download fails the checksum and is fetched again
 bash scripts/download-and-run-qemu.sh
-
-# Or keep the work directory to inspect partial downloads
-bash scripts/download-and-run-qemu.sh --keep --workdir ./downloads
 ```
 
 ### No bundle.tar.gz in release
