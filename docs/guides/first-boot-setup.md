@@ -98,7 +98,7 @@ In current strict mode builds, login prompts are held until the SSH key is provi
 
 ## Step 4: Connect via SSH from Host
 
-After provisioning, exit the serial console (type `exit`) and connect via SSH from your host:
+After provisioning, the serial console shows a `login:` prompt. It accepts no password on the release image. Leave it open and connect via SSH from a second terminal on your host:
 
 ```bash
 # For QEMU (port forward localhost:2222 → guest:22)
