@@ -206,6 +206,12 @@ jobs:
             echo "::error::create-spdx produced no SBOM files. An image without an SBOM is a failed build."
             exit 1
           fi
+          # cve-scan.yml and release.yml each read exactly one archive from this artifact.
+          ARCHIVES=$(find artifacts/spdx -maxdepth 1 -type f -name '*.spdx.tar.zst' | wc -l)
+          if [[ "${ARCHIVES}" -ne 1 ]]; then
+            echo "::error::Expected one SPDX SBOM archive for ${CI_BUILD_IMAGE}, found ${ARCHIVES}"
+            exit 1
+          fi
 
       - name: Collect CVE status
         # Read by cve-scan.yml together with the SBOM.

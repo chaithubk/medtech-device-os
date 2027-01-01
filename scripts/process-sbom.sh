@@ -22,9 +22,8 @@ echo "=== Processing Yocto SPDX SBOM ==="
 echo ""
 
 if [ ! -d "$IMG_DIR" ]; then
-    echo "WARNING: image deploy directory not found: $IMG_DIR"
-    echo "SPDX SBOM will not be included in artifacts."
-    exit 0
+    echo "ERROR: image deploy directory not found: $IMG_DIR" >&2
+    exit 1
 fi
 
 mkdir -p "$OUTPUT_DIR"
@@ -45,6 +44,16 @@ while IFS= read -r -d '' f; do
     IMG_COUNT=$((IMG_COUNT + 1))
 done < <(find "$IMG_DIR" -maxdepth 1 -type f -name "${IMAGE}-${MACHINE}.*" \( -name "*.spdx.tar.zst" -o -name "*.spdx.index.json" -o -name "*.spdx.json" \) -print0)
 [ "$IMG_COUNT" -gt 0 ] && echo "  Image SBOM : $IMG_COUNT file(s) copied"
+
+# Exactly one image SBOM archive, or the build stops here with the reason. Zero means
+# IMAGE or MACHINE does not match what bitbake built (for example after a rename);
+# more than one means IMAGE_NAME no longer tells two images apart.
+ARCHIVES=$(find "$IMG_DIR" -maxdepth 1 -type f -name "${IMAGE}-${MACHINE}.*.spdx.tar.zst" | wc -l)
+if [ "$ARCHIVES" -ne 1 ]; then
+    echo "ERROR: expected one SPDX archive for ${IMAGE} on ${MACHINE} in $IMG_DIR, found ${ARCHIVES}" >&2
+    find "$IMG_DIR" -maxdepth 1 -name '*.spdx.tar.zst' -printf '  %f\n' >&2
+    exit 1
+fi
 
 # Legacy layout: an spdx/ subdirectory under the image deploy dir.
 JSON_COUNT=0
