@@ -95,7 +95,6 @@ jobs:
           {
             echo "tag=${TAG}"
             echo "version=${TAG#v}"
-            echo "last=${LAST}"
           } >> "$GITHUB_OUTPUT"
           {
             echo "### Release plan: ${TAG}"
@@ -107,49 +106,13 @@ jobs:
             echo "| Requested by | ${GITHUB_ACTOR} |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Write changelog
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
-          LAST: ${{ steps.version.outputs.last }}
-        run: |
-          set -euo pipefail
-          RANGE="HEAD"
-          git rev-parse -q --verify "refs/tags/${LAST}" >/dev/null && RANGE="${LAST}..HEAD"
-          COMMITS="$(git log --no-merges --pretty=format:'%s (%h)' "$RANGE")"
-          [[ -n "$COMMITS" ]] || { echo "::error::No commits since ${LAST}. Refusing an empty release."; exit 1; }
-
-          declare -A TITLES=(
-            [feat]="🚀 New Features" [fix]="🐛 Bug Fixes" [perf]="⚡ Performance"
-            [security]="🔒 Security" [ci]="🔧 Maintenance" [docs]="📝 Documentation"
-            [test]="🧪 Tests" [other]="📦 Other Changes"
-          )
-          ORDER=(feat fix perf security ci docs test other)
-          declare -A LINES=()
-          while IFS= read -r line; do
-            [[ -z "$line" ]] && continue
-            type="$(sed -nE 's/^([a-z]+)(\([^)]*\))?!?: .*/\1/p' <<<"$line")"
-            case "$type" in
-              feat|fix|perf|docs|test) key="$type" ;;
-              sec|security) key=security ;;
-              chore|ci|build|refactor|style|revert) key=ci ;;
-              *) key=other ;;
-            esac
-            LINES[$key]+="- ${line}"$'\n'
-          done <<< "$COMMITS"
-
-          {
-            echo "## What's Changed in ${TAG} ($(date -u +%F))"
-            echo ""
-            echo "Changes since ${LAST}."
-            echo ""
-            for k in "${ORDER[@]}"; do
-              [[ -n "${LINES[$k]:-}" ]] || continue
-              echo "### ${TITLES[$k]}"
-              echo ""
-              printf '%s\n' "${LINES[$k]}"
-            done
-          } > changelog.md
-          cat changelog.md
+      - name: Write the change list
+        uses: ./.github/actions/release-notes
+        with:
+          version: ${{ steps.version.outputs.tag }}
+          output: changelog.md
+          details: |
+            > Alarms are visual only, with no sound. Educational demo, not for clinical use.
 
       - name: Upload the changelog
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -332,7 +295,7 @@ jobs:
           # Draft and attach every asset first; nothing is public and no tag exists
           # until all of it succeeded.
           RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases" \
-            -f tag_name="${TAG}" -f target_commitish="${GITHUB_SHA}" -f name="MedTech Device OS ${TAG#v}" \
+            -f tag_name="${TAG}" -f target_commitish="${GITHUB_SHA}" -f name="Release ${TAG}" \
             -F body=@release-notes.md -F draft=true -F prerelease="${PRERELEASE}" \
             -f make_latest="$([[ "$PRERELEASE" == true ]] && echo false || echo true)" --jq .id)"
           for f in release/*; do
