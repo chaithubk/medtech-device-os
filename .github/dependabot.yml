@@ -1,4 +1,5 @@
-# Actions are pinned to commits, so they only move through these pull requests.
+# Actions are pinned to commits and the cloud release to a version, so they only move
+# through these pull requests.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -12,3 +13,15 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: ci
+
+  # The medtech-telemetry-cloud release that the device-to-cloud test deploys.
+  - package-ecosystem: docker-compose
+    directory: /tests/e2e/cloud
+    schedule:
+      interval: daily
+    # Dependabot waits 3 days after a release by default. This image is our own.
+    cooldown:
+      exclude: ["*"]
+    commit-message:
+      prefix: chore
+      include: scope
