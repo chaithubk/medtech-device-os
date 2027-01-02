@@ -4,4 +4,4 @@
 #   LAYERS_LOCK=yocto/layers-raspberrypi.lock bash scripts/clone-with-retry.sh
 #
 # name               url                                                    branch     commit
-meta-raspberrypi     https://github.com/agherzan/meta-raspberrypi.git       scarthgap  c6ceb2c277d124942ed918c3d1ce3e3667294e22
+meta-raspberrypi     https://github.com/agherzan/meta-raspberrypi.git       scarthgap  6c594d124ffb271742df6d846f7cea64962f1b45
