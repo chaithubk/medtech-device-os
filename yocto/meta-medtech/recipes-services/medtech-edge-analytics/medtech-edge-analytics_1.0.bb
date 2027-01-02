@@ -5,7 +5,7 @@ PV = "2.12.0"
 
 inherit systemd
 
-# v2.12.0: alarms on a stopped heart and on a worsening patient; sepsis model v6.
+# PV and SRCREV are set by scripts/update-services.py to match medtech-platform.
 # The model and src/ must come from the same commit.
 SRCREV = "38e5cba479b47db9d1545b5931bb3aefa03c2697"
 SRC_URI = " \

@@ -45,5 +45,5 @@ Full image builds run in `.github/workflows/build-image.yml` (via `ci.yml`, `nig
 
 ## Repo notes
 
-- Service `SRCREV`/`PV` must match the image tags pinned in medtech-platform.
+- Service `SRCREV`/`PV` must match the image tags pinned in medtech-platform. `update-versions.yml` opens the PR that moves them.
 - `MEDTECH_ENABLE_SPDX` is on for builds on `main`; a release without an SPDX SBOM is a failed release.

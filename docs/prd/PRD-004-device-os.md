@@ -143,7 +143,7 @@ A GitHub Actions workflow MUST detect when the upstream contract releases a new 
 
 ### FR-007: Service SRCREV Automation
 
-A GitHub Actions workflow MUST detect when a consumer service repo releases a new version and automatically open a PR that updates the corresponding recipe `SRCREV` and a `contracts/service-pins.json` file.
+A GitHub Actions workflow MUST detect when `medtech-platform` adopts a new service version and automatically open a PR that updates `PV` and `SRCREV` in the corresponding recipe. Implemented by `.github/workflows/update-versions.yml`.
 
 ---
 

@@ -3,7 +3,7 @@ SUMMARY = "Python service that renders patient vitals to a browser over Server-S
 HOMEPAGE = "https://github.com/chaithubk/medtech-clinician-ui"
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
-# v3.8.0: accepts vitals that measure 0 (matches medtech-platform docker-compose.yml).
+# PV and SRCREV are set by scripts/update-services.py to match medtech-platform.
 PV = "3.8.0"
 
 inherit systemd allarch
