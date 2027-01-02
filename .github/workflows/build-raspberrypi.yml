@@ -35,7 +35,8 @@ jobs:
       contents: read
       actions: read   # cache usage for the runner footprint report
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Record job start
         run: bash scripts/ci-runner-telemetry.sh mark start
