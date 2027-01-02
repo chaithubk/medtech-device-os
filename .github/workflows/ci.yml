@@ -167,8 +167,8 @@ jobs:
       - name: Python syntax (E2E harness)
         run: python3 -m py_compile tests/e2e/*.py
 
-      - name: Build summary tests
-        run: python3 -m unittest tests/test_ci_build_summary.py tests/test_qemu_scripts.py
+      - name: Script tests
+        run: python3 -m unittest tests/test_ci_build_summary.py tests/test_qemu_scripts.py tests/test_update_services.py
 
       - name: No dev, SDK or display-stack packages in image recipes
         run: |

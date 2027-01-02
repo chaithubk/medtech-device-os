@@ -6,7 +6,8 @@ PV = "3.2.0"
 
 inherit systemd
 
-# medtech-telemetry-contract v3.2.0 tag: accepts a measured 0, such as a stopped heart.
+# The medtech-telemetry-contract release that the services pin, set with PV and
+# VITALS_CONTRACT_VERSION by scripts/update-services.py.
 SRCREV = "cdb556eade005f11692324c87aee28f5bf9569ec"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-telemetry-contract.git;protocol=https;nobranch=1 \

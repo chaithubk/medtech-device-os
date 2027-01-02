@@ -7,7 +7,7 @@ PV = "2.5.2"
 
 inherit systemd
 
-# v2.5.2: contract v3.2.0 (matches medtech-platform docker-compose.yml)
+# PV and SRCREV are set by scripts/update-services.py to match medtech-platform.
 SRCREV = "13895c1f11479f1819751e4e78afb5ccaff504be"
 SRC_URI = " \
     git://github.com/chaithubk/medtech-vitals-publisher.git;protocol=https;branch=main \

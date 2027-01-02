@@ -367,6 +367,7 @@ Checks out every layer at the commit pinned in `yocto/layers.lock`, with retries
 | `generate-sbom.sh` | Active (compatibility wrapper) | Delegate to `process-sbom.sh` |
 | `audit-image-deps.sh` | Active | Dependency closure analysis |
 | `preflight-check.sh` | Active | Tooling/system preflight checks |
+| `update-services.py` | Active (CI) | Move service recipes to the medtech-platform versions |
 
 ---
 
