@@ -30,5 +30,5 @@ Release candidates (`-rc.N`) come first for every major and minor version. The f
 ### Yocto LTS alignment
 
 - One device-os major line per Yocto LTS. 2.x is scarthgap (5.0, supported to April 2028).
-- Layer pins move only through reviewed PRs to `yocto/layers.lock`. Poky point releases (5.0.x) are patch or minor bumps here.
+- Layer pins move only through reviewed PRs to `yocto/layers.lock`. `update-versions.yml` opens one each month. Poky point releases (5.0.x) are patch or minor bumps here.
 - Moving to the next LTS (Yocto 6.0) means a new major version.

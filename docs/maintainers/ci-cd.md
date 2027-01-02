@@ -12,7 +12,7 @@ How device-os is built, verified and released on GitHub-hosted runners. All jobs
 | `build-all-targets.yml` | pull requests with the `build-all-targets` label | Adds the Raspberry Pi 4 image to a PR |
 | `nightly.yml` | every 3 days, the 1st of the month (cold), manual | Keeps the cache warm and proves `main` still builds and boots from source |
 | `cve-scan.yml` | every night, manual | Checks the newest `main` images for known vulnerabilities, without building |
-| `update-services.yml` | weekdays, manual | Opens a PR when `medtech-platform` runs newer services. See [Service versions](#service-versions) |
+| `update-versions.yml` | weekdays (services), monthly (layers), manual | Opens version update PRs. See [Service versions](#service-versions) and [Yocto layers](#yocto-layers) |
 | `release.yml` | manual (Actions → Release) | One-click release train. See [RELEASING.md](../../RELEASING.md) |
 
 ```
@@ -60,17 +60,26 @@ Superseded PR runs are cancelled. Builds on `main` always finish so the cache is
 
 ## Service versions
 
-`update-services.yml` compares the service recipes with the image tags in `docker-compose.yml` on `medtech-platform` `main`. When the platform is ahead, it opens one `chore(deps)` pull request that:
+`update-versions.yml` compares the service recipes with the image tags in `docker-compose.yml` on `medtech-platform` `main`. When the platform is ahead, it opens one `chore(deps)` pull request that:
 
 - sets `PV` and `SRCREV` of each service that is behind;
 - moves the telemetry contract in `medtech-system.bb` if a service pins a newer one.
 
 Following the platform, not the latest releases, means that the image only gets versions that passed the system tests together. The pull request runs the full image build and device tests.
 
-- **Timing:** weekdays at 10:00 UTC. To check at once after a platform bump merges, use **Actions → Update services → Run workflow**.
+- **Timing:** weekdays at 10:00 UTC. To check at once after a platform bump merges, use **Actions → Update versions → Run workflow**.
 - **Needs a person:** a new dependency, setting, file or MQTT topic. Push that recipe or access list change to the same branch.
 - **One at a time:** while any open pull request changes these recipes, no new one is opened. Close a pull request without merging and the next run opens it again.
 - **Token:** the `CD_PAT` secret, with write access to contents and pull requests, starts CI by itself. Without it, allow GitHub Actions to create pull requests in the repository settings, and click **Approve workflows to run** on each pull request.
+
+## Yocto layers
+
+On the 2nd of each month `update-versions.yml` opens one `build(deps)` pull request for the pins in `yocto/layers.lock` and `yocto/layers-raspberrypi.lock`:
+
+- `poky` moves to the newest point release of its series, such as `yocto-5.0.22`.
+- The other layers have no releases, so they move to the newest commit of their `scarthgap` branch.
+
+The pull request has the `build-all-targets` label, so the Raspberry Pi image is built too. Most packages rebuild, which takes hours. To update at once, run the workflow with the target `layers`. Moving to another Yocto series is a manual change.
 
 ## Cloud version
 
@@ -169,5 +178,5 @@ The last `main` build is a package list and an image size in a small cache (`ima
 | `.github/actions/package-verify-bundle` | Bundle, manifest, checksums |
 | `scripts/e2e-qemu.sh`, `tests/e2e/` | QEMU boot and E2E checks, evidence report |
 | `tests/e2e/cloud/docker-compose.yml`, `.github/dependabot.yml` | Cloud release under test, and the updates for it and the actions |
-| `.github/workflows/update-services.yml`, `scripts/update-services.py` | Service and contract updates, tested by `tests/test_update_services.py` |
+| `.github/workflows/update-versions.yml`, `scripts/update-services.py`, `scripts/update-layers.py` | Service, contract and layer updates, tested by `tests/test_update_*.py` |
 | `yocto/layers.lock` | Layer pins used by CI and `scripts/quick-setup.sh` |

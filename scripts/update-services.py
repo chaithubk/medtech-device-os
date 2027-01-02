@@ -7,7 +7,7 @@ contract that those services pin, so the image never installs older schemas than
 service was built for. A recipe is never moved back to an older version.
 
 Writes the pull request text to BODY_FILE and prints its title, or prints nothing when
-every recipe is current. Used by .github/workflows/update-services.yml. Needs gh.
+every recipe is current. Used by .github/workflows/update-versions.yml. Needs gh.
 
 Usage: update-services.py BODY_FILE
 """
