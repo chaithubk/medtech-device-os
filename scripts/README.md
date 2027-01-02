@@ -319,9 +319,8 @@ bash scripts/test-qemu.sh
 
 ### Local Vigiles Key (dev container)
 
-CI uses the `VIGILES_KEY_DATA` secret and writes it to a temporary key file.
-For local builds, `quick-setup.sh` now bootstraps a local key file template at
-`/workspace/.secrets/vigiles-key.txt` automatically.
+CI does not run Vigiles. For local builds, `quick-setup.sh` creates a key file template at
+`/workspace/.secrets/vigiles-key.txt`.
 
 ```bash
 # 1) Run setup (automatic in postCreate, safe to re-run)
