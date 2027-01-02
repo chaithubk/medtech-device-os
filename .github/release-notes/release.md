@@ -1,4 +1,8 @@
-## MedTech Device OS {{VERSION}}
+{{CHANGELOG}}
+
+---
+
+## Image
 
 | Field | Value |
 |---|---|
@@ -10,8 +14,6 @@
 
 On the device, `/usr/lib/os-release` reports `IMAGE_VERSION={{VERSION}}` and `BUILD_ID={{SHORT_SHA}}`.
 
-> Alarms are visual only, with no sound. Educational demo, not for clinical use.
->
 > All vitals on the device are synthetic. The sepsis model is trained offline on public, de-identified patient records. Contains information from [Early Prediction of Sepsis from Clinical Data: The PhysioNet/Computing in Cardiology Challenge 2019](https://physionet.org/content/challenge-2019/1.0.0/), which is made available under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/). [Terms and full credit](https://github.com/chaithubk/medtech-edge-analytics/blob/main/docs/real-patient-evaluation.md#data-terms-and-credit).
 
 ---
@@ -31,10 +33,6 @@ On the device, `/usr/lib/os-release` reports `IMAGE_VERSION={{VERSION}}` and `BU
    ```
 
 3. Open the clinician dashboard at the address the script prints, by default <http://localhost:8080/>.
-
----
-
-{{CHANGELOG}}
 
 ---
 
