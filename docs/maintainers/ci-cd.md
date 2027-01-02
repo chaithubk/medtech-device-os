@@ -54,7 +54,7 @@ Superseded PR runs are cancelled. Builds on `main` always finish so the cache is
 
    It uploads `qemu-e2e-evidence-<sha>` for 30 days.
 8. **Fault scenarios.** In its own job, `scripts/e2e-qemu.sh --scenarios` boots the image again and runs `tests/e2e/device_scenarios.py` on the device: late broker, two patients, bad messages, a stopped heart, a silent feed, an edge crash, and the shipped publisher switched to its `critical` scenario until the screen shows HIGH risk. The test files go into a copy of the rootfs, never into the artifact. It uploads its logs as `fault-scenarios-<sha>` for 30 days.
-9. **Device to cloud.** `scripts/e2e-qemu.sh --cloud` connects the image to a medtech-telemetry-cloud release on the same machine. It uploads the logs and results as `device-to-cloud-<sha>` for 30 days.
+9. **Device to cloud.** `scripts/e2e-qemu.sh --cloud` connects the image to a medtech-telemetry-cloud release on the same machine. The release is pinned in `tests/e2e/cloud/docker-compose.yml`. It uploads the logs and results as `device-to-cloud-<sha>` for 30 days.
 10. **Validation evidence.** Combines the results of 7 and 9 into one `evidence.md`, `.html` and `.png`, uploaded as `validation-evidence-<sha>`. The release notes use it, and a release does not publish unless every check in it passed.
 
 ## Raspberry Pi 4 image
@@ -149,4 +149,5 @@ The last `main` build is a package list and an image size in a small cache (`ima
 | `.github/actions/yocto-build-summary`, `scripts/ci-build-summary.py` | Job summary, tested by `tests/test_ci_build_summary.py` |
 | `.github/actions/package-verify-bundle` | Bundle, manifest, checksums |
 | `scripts/e2e-qemu.sh`, `tests/e2e/` | QEMU boot and E2E checks, evidence report |
+| `tests/e2e/cloud/docker-compose.yml` | Cloud release under test |
 | `yocto/layers.lock` | Layer pins used by CI and `scripts/quick-setup.sh` |

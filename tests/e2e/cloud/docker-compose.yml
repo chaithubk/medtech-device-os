@@ -1,0 +1,5 @@
+# The cloud release that the device-to-cloud test deploys. Not a stack to run: a compose
+# file is a format Dependabot can update, so each cloud release opens a pull request here.
+services:
+  api:
+    image: ghcr.io/chaithubk/medtech-telemetry-cloud:v3.1.0

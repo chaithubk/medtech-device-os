@@ -488,11 +488,23 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Read the cloud version
+        # Dependabot raises it in this file when the cloud has a new release.
+        id: cloud
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's|^ *image: ghcr.io/chaithubk/medtech-telemetry-cloud:||p' tests/e2e/cloud/docker-compose.yml)"
+          if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::No cloud release in tests/e2e/cloud/docker-compose.yml (got '${version}')"
+            exit 1
+          fi
+          echo "version=${version}" | tee -a "$GITHUB_OUTPUT"
+
       - name: Check out medtech-telemetry-cloud
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: chaithubk/medtech-telemetry-cloud
-          ref: v3.1.0
+          ref: ${{ steps.cloud.outputs.version }}
           path: medtech-telemetry-cloud
           persist-credentials: false
 
@@ -511,10 +523,6 @@ jobs:
           python -m pip install -r tests/e2e/requirements.txt
           python -m playwright install --with-deps chromium
 
-      - name: Build the cloud image
-        run: docker build -q -t medtech-telemetry-cloud:candidate -f Dockerfile.api .
-        working-directory: medtech-telemetry-cloud
-
       - name: Download image artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
@@ -522,8 +530,6 @@ jobs:
           path: artifacts
 
       - name: Send device telemetry to the cloud dashboard
-        env:
-          CLOUD_IMAGE: medtech-telemetry-cloud:candidate
         run: |
           bash scripts/e2e-qemu.sh --cloud medtech-telemetry-cloud \
             --bundle "artifacts/${CI_BUILD_IMAGE}-qemuarm64-bundle.tar.gz" \
