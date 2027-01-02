@@ -10,20 +10,28 @@ Usage:
 
 Options:
   --release <tag>    GitHub Release tag to download, or "latest" (default: latest)
-  --workdir <path>   Work directory for downloads (default: ./qemu-release)
-  --keep             Keep downloaded artifacts after QEMU exits
+  --workdir <path>   Folder for the download and the device (default: ./qemu-release)
+  --fresh            Start a new device; deletes the current one with its SSH key and data
+  --keep             No effect; the folder is always kept
   --graphics         Enable graphical display instead of serial console
   --background       Run QEMU in background and wait for SSH
   --no-wait-ssh      Skip SSH readiness check in background mode
   --memory <mb>      RAM in megabytes (default: 256)
+  --ssh-port <port>  Host port for SSH (default: 2222, or the next free port)
   --repo <owner/repo>
                      GitHub repository (default: auto-detected from git remote)
   --dry-run          Resolve and print QEMU command without running it
   -h, --help         Show this help
 
+Environment:
+  MEDTECH_UI_HOST_PORT
+                     Host port for the dashboard (default: 8080, or the next free port)
+
 Default behavior:
+  - Downloads a release once; later runs start the same device again
+  - A different release, such as a newer latest, starts a new device
   - Launches QEMU with serial console attached to this terminal
-  - SSH is optional / secondary via: ssh -p 2222 medadmin@localhost
+  - SSH is optional / secondary via the command printed before boot
 EOF
 }
 
@@ -42,11 +50,12 @@ require_cmd() {
 
 RELEASE_TAG="latest"
 WORKDIR="./qemu-release"
-KEEP=0
+FRESH=0
 GRAPHICS=0
 BACKGROUND=0
 NO_WAIT_SSH=0
 MEMORY_MB=256
+SSH_PORT=""
 REPO=""
 DRY_RUN=0
 QEMU_PID=""
@@ -56,17 +65,49 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --release) RELEASE_TAG="${2:-}"; shift 2 ;;
     --workdir) WORKDIR="${2:-}"; shift 2 ;;
-    --keep) KEEP=1; shift ;;
+    --fresh) FRESH=1; shift ;;
+    --keep) shift ;;  # accepted for older instructions
     --graphics) GRAPHICS=1; shift ;;
     --background) BACKGROUND=1; shift ;;
     --no-wait-ssh) NO_WAIT_SSH=1; shift ;;
     --memory) MEMORY_MB="${2:-256}"; shift 2 ;;
+    --ssh-port) SSH_PORT="${2:-}"; [[ -n "$SSH_PORT" ]] || die "--ssh-port needs a port"; shift 2 ;;
     --repo) REPO="${2:-}"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "Unknown argument: $1" ;;
   esac
 done
+
+# Bind the port the way the real launch does. Under WSL2 a port can be held outside
+# the distribution, where ss and lsof do not see it.
+port_is_free() {
+  local out
+  out="$(echo quit | qemu-system-aarch64 -machine none -nodefaults -display none -monitor stdio \
+    -netdev "user,id=probe,hostfwd=tcp:127.0.0.1:$1-:1" 2>&1)" || true
+  [[ "$out" != *"host forwarding rule"* ]]
+}
+
+# pick_port <name> <port> <non-empty if the user chose it> <how to choose another>
+# Prints the port to use. A default port falls back to the next free one of ten; a
+# port the user chose is used or refused.
+pick_port() {
+  local name="$1" port="$2" chosen="$3" hint="$4" candidate
+  [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( port <= 65535 )) || die "Invalid $name port: $port"
+  if port_is_free "$port"; then
+    echo "$port"
+    return
+  fi
+  [[ -z "$chosen" ]] || die "Host port $port ($name) is already in use. Choose another with $hint"
+  for (( candidate = port + 1; candidate <= port + 10; candidate++ )); do
+    if port_is_free "$candidate"; then
+      log "Host port $port ($name) is already in use; using $candidate instead" >&2
+      echo "$candidate"
+      return
+    fi
+  done
+  die "Host ports $port-$((port + 10)) ($name) are all in use. Choose another with $hint"
+}
 
 detect_repo() {
   local remote_url
@@ -106,6 +147,10 @@ require_cmd sha256sum
 require_cmd tar
 require_cmd qemu-system-aarch64
 
+# Before the download, so a port problem shows at once.
+SSH_PORT="$(pick_port SSH "${SSH_PORT:-2222}" "${SSH_PORT:+1}" "--ssh-port <port>")"
+UI_PORT="$(pick_port dashboard "${MEDTECH_UI_HOST_PORT:-8080}" "${MEDTECH_UI_HOST_PORT:+1}" "MEDTECH_UI_HOST_PORT=<port>")"
+
 WORKDIR_ABS="$(realpath -m "$WORKDIR")"
 mkdir -p "$WORKDIR_ABS"
 
@@ -114,11 +159,6 @@ cleanup() {
     log "Stopping QEMU (PID $QEMU_PID)"
     kill "$QEMU_PID" 2>/dev/null || true
     wait "$QEMU_PID" 2>/dev/null || true
-  fi
-
-  if [[ "$KEEP" -eq 0 && -d "$WORKDIR_ABS" ]]; then
-    log "Cleaning up work directory: $WORKDIR_ABS"
-    rm -rf "$WORKDIR_ABS"
   fi
 }
 trap cleanup EXIT
@@ -135,7 +175,7 @@ fi
 
 RELEASE_JSON="$WORKDIR_ABS/release.json"
 log "Fetching release metadata from: $API_URL"
-curl -fsSL \
+curl -fsSL --retry 3 --connect-timeout 15 --max-time 60 \
   -H "Accept: application/vnd.github+json" \
   -H "X-GitHub-Api-Version: 2022-11-28" \
   "$API_URL" -o "$RELEASE_JSON" || die "Failed to fetch release metadata"
@@ -203,9 +243,6 @@ download_file() {
   [[ -s "$output" ]] || die "Downloaded $label is empty: $output"
 }
 
-BUNDLE_FILE="$WORKDIR_ABS/$(basename "$BUNDLE_URL")"
-download_file "$BUNDLE_URL" "$BUNDLE_FILE" "bundle"
-
 if [[ -n "$MANIFEST_URL" ]]; then
   MANIFEST_FILE="$WORKDIR_ABS/$(basename "$MANIFEST_URL")"
   download_file "$MANIFEST_URL" "$MANIFEST_FILE" "manifest"
@@ -214,6 +251,19 @@ fi
 if [[ -n "$SUMS_URL" ]]; then
   SUMS_FILE="$WORKDIR_ABS/SHA256SUMS"
   download_file "$SUMS_URL" "$SUMS_FILE" "SHA256SUMS"
+else
+  rm -f "$WORKDIR_ABS/SHA256SUMS"
+fi
+
+BUNDLE_FILE="$WORKDIR_ABS/$(basename "$BUNDLE_URL")"
+bundle_is_verified() {
+  [[ -f "$BUNDLE_FILE" && -f "$WORKDIR_ABS/SHA256SUMS" ]] || return 1
+  (cd "$WORKDIR_ABS" && grep -F "$(basename "$BUNDLE_FILE")" SHA256SUMS | sha256sum -c --status) 2>/dev/null
+}
+if bundle_is_verified; then
+  log "Bundle already downloaded: $BUNDLE_FILE"
+else
+  download_file "$BUNDLE_URL" "$BUNDLE_FILE" "bundle"
 fi
 
 if [[ -f "$WORKDIR_ABS/SHA256SUMS" ]]; then
@@ -228,9 +278,19 @@ else
 fi
 
 EXTRACT_DIR="$WORKDIR_ABS/extracted"
-mkdir -p "$EXTRACT_DIR"
-log "Extracting bundle to: $EXTRACT_DIR"
-tar -xzf "$BUNDLE_FILE" -C "$EXTRACT_DIR" || die "Failed to extract bundle"
+# Names the bundle the device was unpacked from. Written last, so a partly unpacked
+# device is not reused.
+DEVICE_STAMP="$EXTRACT_DIR/.bundle-sha256"
+BUNDLE_SHA="$(sha256sum < "$BUNDLE_FILE")"
+if [[ "$FRESH" -eq 0 && -f "$DEVICE_STAMP" && "$(cat "$DEVICE_STAMP")" == "$BUNDLE_SHA" ]]; then
+  log "Starting the existing device; it keeps its SSH key and data (--fresh starts a new one)"
+else
+  log "Unpacking a new device to: $EXTRACT_DIR"
+  rm -rf "$EXTRACT_DIR"
+  mkdir -p "$EXTRACT_DIR"
+  tar -xzf "$BUNDLE_FILE" -C "$EXTRACT_DIR" || die "Failed to extract bundle"
+  echo "$BUNDLE_SHA" > "$DEVICE_STAMP"
+fi
 
 KERNEL="$(find "$EXTRACT_DIR" -type f -name 'Image-qemuarm64.bin' | head -n 1 || true)"
 [[ -n "$KERNEL" ]] || KERNEL="$(find "$EXTRACT_DIR" -type f -name 'Image' | head -n 1 || true)"
@@ -271,7 +331,7 @@ QEMU_CMD=(
   -drive "id=disk0,file=$ROOTFS,if=none,format=raw"
   -device virtio-blk-pci,drive=disk0,romfile=
   -device virtio-net-pci,netdev=net0,mac=52:54:00:12:34:02,romfile=
-  -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:${MEDTECH_UI_HOST_PORT:-8080}-:8080
+  -netdev user,id=net0,hostfwd=tcp:127.0.0.1:${SSH_PORT}-:22,hostfwd=tcp:127.0.0.1:${UI_PORT}-:8080
   -device qemu-xhci
   -device usb-tablet
   -device usb-kbd
@@ -300,14 +360,18 @@ echo "============================================================"
 echo "Release  : $RESOLVED_TAG"
 echo "Memory   : ${MEMORY_MB} MB"
 echo "Mode     : $([[ "$BACKGROUND" -eq 1 ]] && echo background/ssh || echo serial-console)"
-echo "SSH      : ssh -i ~/.ssh/id_medtech -p 2222 medadmin@localhost"
-echo "SCP      : scp -P 2222 file medadmin@localhost:/path/"
-echo "Dashboard: http://localhost:${MEDTECH_UI_HOST_PORT:-8080}/"
+echo "SSH      : ssh -i ~/.ssh/id_medtech -p ${SSH_PORT} medadmin@localhost"
+echo "SCP      : scp -P ${SSH_PORT} file medadmin@localhost:/path/"
+echo "Dashboard: http://localhost:${UI_PORT}/"
 echo "============================================================"
 echo
 
 if [[ "$BACKGROUND" -eq 0 ]]; then
   echo "Serial console attached to this terminal."
+  echo "First boot: paste your SSH public key here when asked."
+  echo "To sign in, run the SSH command above in a second terminal. The login"
+  echo "prompt on this console accepts no password."
+  echo "Keep this terminal open. Closing it switches the device off."
   echo "Exit QEMU: Ctrl+A then X"
   echo
   exec "${QEMU_CMD[@]}"
@@ -330,7 +394,7 @@ if ! kill -0 "$QEMU_PID" 2>/dev/null; then
 fi
 
 if [[ "$NO_WAIT_SSH" -eq 0 ]]; then
-  log "Waiting for SSH on 127.0.0.1:2222"
+  log "Waiting for SSH on 127.0.0.1:${SSH_PORT}"
   timeout=90
   elapsed=0
   while (( elapsed < timeout )); do
@@ -342,11 +406,11 @@ if [[ "$NO_WAIT_SSH" -eq 0 ]]; then
       exit 1
     fi
 
-    if bash -c "echo >/dev/tcp/127.0.0.1/2222" 2>/dev/null; then
+    if bash -c "echo >/dev/tcp/127.0.0.1/${SSH_PORT}" 2>/dev/null; then
       log "SSH daemon is responding"
       echo
       echo "Connect now:"
-      echo "  ssh -i ~/.ssh/id_medtech -p 2222 medadmin@localhost"
+      echo "  ssh -i ~/.ssh/id_medtech -p ${SSH_PORT} medadmin@localhost"
       echo
       break
     fi

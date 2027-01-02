@@ -57,7 +57,7 @@ Port 2222 is forwarded on `127.0.0.1` only, so nothing else on your network can 
 successful *Nightly* run, download the artifact, then:
 
 ```bash
-mkdir -p qemu-release/extracted
+rm -rf qemu-release/extracted && mkdir -p qemu-release/extracted   # replaces the device there
 unzip qemu-image-medtech-dev.zip -d qemu-release/extracted
 bash scripts/run-qemu.sh
 ssh -p 2222 root@127.0.0.1

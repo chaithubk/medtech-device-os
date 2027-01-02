@@ -25,7 +25,8 @@ bash scripts/setup-host-qemu-prereqs.sh          # one-time: QEMU and tools
 bash scripts/download-and-run-qemu.sh            # latest release; --release <tag> for another
 ```
 
-Open the dashboard at http://localhost:8080/. On first boot the serial console asks for
+Open the dashboard at the address the script prints, by default http://localhost:8080/.
+On first boot the serial console asks for
 an SSH public key for `medadmin`; see [First boot setup](docs/guides/first-boot-setup.md).
 
 ## Build from source

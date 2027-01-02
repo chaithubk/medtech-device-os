@@ -19,10 +19,9 @@ echo "=== MedTech Device OS - QEMU Runner ==="
 IMAGE_NAME=""
 GRAPHICS="-nographic"
 DRY_RUN=0
-SSH_PORT=2222
+SSH_PORT=""
 # Guest RAM in MB; override with QEMU_MEMORY_MB (the CI E2E smoke uses 1024).
-# Host port forwarded to the clinician dashboard (guest :8080).
-UI_PORT="${MEDTECH_UI_HOST_PORT:-8080}"
+# Host port for the clinician dashboard (guest :8080); override with MEDTECH_UI_HOST_PORT.
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -40,6 +39,7 @@ while [[ $# -gt 0 ]]; do
             ;;
         --ssh-port)
             SSH_PORT="${2:-}"
+            [ -n "$SSH_PORT" ] || { echo "❌ --ssh-port needs a port"; exit 2; }
             shift 2
             ;;
         -h|--help)
@@ -59,50 +59,41 @@ if ! command -v qemu-system-aarch64 &> /dev/null; then
     exit 1
 fi
 
-if ! [[ "$SSH_PORT" =~ ^[0-9]+$ ]] || [ "$SSH_PORT" -lt 1 ] || [ "$SSH_PORT" -gt 65535 ]; then
-    echo "❌ Invalid --ssh-port value: $SSH_PORT"
-    echo "Expected an integer between 1 and 65535"
-    exit 2
-fi
+log() { echo "⚠️  $*"; }
+die() { echo "❌ $*" >&2; exit 1; }
 
-is_port_in_use() {
-    local port="$1"
-
-    if command -v ss >/dev/null 2>&1; then
-        ss -ltn "( sport = :$port )" 2>/dev/null | grep -q ":$port"
-        return
-    fi
-
-    if command -v lsof >/dev/null 2>&1; then
-        lsof -iTCP:"$port" -sTCP:LISTEN -n -P >/dev/null 2>&1
-        return
-    fi
-
-    # If no probe utility exists, assume free and let QEMU report conflicts.
-    return 1
+# Bind the port the way the real launch does. Under WSL2 a port can be held outside
+# the distribution, where ss and lsof do not see it.
+port_is_free() {
+    local out
+    out="$(echo quit | qemu-system-aarch64 -machine none -nodefaults -display none -monitor stdio \
+        -netdev "user,id=probe,hostfwd=tcp:127.0.0.1:$1-:1" 2>&1)" || true
+    [[ "$out" != *"host forwarding rule"* ]]
 }
 
-if is_port_in_use "$SSH_PORT"; then
-    if [ "$SSH_PORT" -ne 2222 ]; then
-        echo "❌ Requested SSH host port is already in use: $SSH_PORT"
-        echo "Choose a different port with --ssh-port <port>"
-        exit 1
+# pick_port <name> <port> <non-empty if the user chose it> <how to choose another>
+# Prints the port to use. A default port falls back to the next free one of ten; a
+# port the user chose is used or refused.
+pick_port() {
+    local name="$1" port="$2" chosen="$3" hint="$4" candidate
+    [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( port <= 65535 )) || die "Invalid $name port: $port"
+    if port_is_free "$port"; then
+        echo "$port"
+        return
     fi
-
-    for candidate in 2223 2224 2225 2226 2227 2228 2229 2230 2231 2232; do
-        if ! is_port_in_use "$candidate"; then
-            echo "⚠️  Host port 2222 is already in use; using $candidate instead"
-            SSH_PORT="$candidate"
-            break
+    [[ -z "$chosen" ]] || die "Host port $port ($name) is already in use. Choose another with $hint"
+    for (( candidate = port + 1; candidate <= port + 10; candidate++ )); do
+        if port_is_free "$candidate"; then
+            log "Host port $port ($name) is already in use; using $candidate instead" >&2
+            echo "$candidate"
+            return
         fi
     done
+    die "Host ports $port-$((port + 10)) ($name) are all in use. Choose another with $hint"
+}
 
-    if [ "$SSH_PORT" -eq 2222 ]; then
-        echo "❌ Host port 2222 is in use and no fallback port is free in 2223-2232"
-        echo "Stop the process using 2222, or run with --ssh-port <free-port>"
-        exit 1
-    fi
-fi
+SSH_PORT="$(pick_port SSH "${SSH_PORT:-2222}" "${SSH_PORT:+1}" "--ssh-port <port>")"
+UI_PORT="$(pick_port dashboard "${MEDTECH_UI_HOST_PORT:-8080}" "${MEDTECH_UI_HOST_PORT:+1}" "MEDTECH_UI_HOST_PORT=<port>")"
 
 pick_latest_in_dir() {
     local dir="$1"

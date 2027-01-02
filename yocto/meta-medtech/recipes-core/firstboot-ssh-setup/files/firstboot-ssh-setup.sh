@@ -218,9 +218,10 @@ Password-based login is now PERMANENTLY DISABLED.
 Next Steps:
 ───────────
 
-1. Exit this serial console session (type: exit)
+1. Leave this console. Its login prompt accepts no password.
 
-2. From your HOST computer, connect via SSH:
+2. In a second terminal on your HOST computer, connect via SSH
+   (QEMU: use the port printed before the boot if it is not 2222):
    ssh -i ~/.ssh/id_medtech -p 2222 medadmin@localhost
 
 3. Inside the system, you can use sudo without a password:

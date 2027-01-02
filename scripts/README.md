@@ -42,10 +42,11 @@ bash scripts/setup-host-qemu-prereqs.sh --no-install
 
 - Downloads bundle, manifest, and SHA256SUMS from GitHub Releases
 - Verifies SHA256 checksums before extraction
-- Boots `qemu-system-aarch64` with SSH forwarded to `localhost:2222`
+- Boots `qemu-system-aarch64` with SSH on `localhost:2222` and the dashboard on `localhost:8080`
+- Uses the next free port when a default is taken; choose with `--ssh-port` and `MEDTECH_UI_HOST_PORT`
 - **Automatically waits for SSH daemon** (up to 60 seconds, with progress)
 - Shows a formatted boot info box with credentials and access methods
-- Cleans up the work directory on exit unless `--keep` is set
+- Downloads a release once and starts the same device on later runs; `--fresh` starts a new one
 
 ```bash
 # Download and boot the latest release (SSH wait included)
@@ -54,17 +55,14 @@ bash scripts/download-and-run-qemu.sh
 # Boot a specific release version
 bash scripts/download-and-run-qemu.sh --release v1.2.3
 
-# Direct serial console access (interactive terminal, no SSH wait)
-bash scripts/download-and-run-qemu.sh --console
-
 # Skip SSH wait (for CI/automation)
-bash scripts/download-and-run-qemu.sh --no-wait-ssh
+bash scripts/download-and-run-qemu.sh --background --no-wait-ssh
 
 # Boot with more memory
 bash scripts/download-and-run-qemu.sh --memory 512
 
-# Keep artifacts after exit
-bash scripts/download-and-run-qemu.sh --keep
+# Start a new device (deletes the current one with its SSH key and data)
+bash scripts/download-and-run-qemu.sh --fresh
 
 # Preview QEMU command without booting
 bash scripts/download-and-run-qemu.sh --dry-run
@@ -269,12 +267,13 @@ bash scripts/e2e-qemu.sh --bundle artifacts/core-image-medtech-qemuarm64-bundle.
 - Auto-detects image source from local build output or extracted release payload
 - Validates kernel and rootfs image files
 - Launches `qemu-system-aarch64` with proper device configuration
-- SSH port defaults to `localhost:2222` and auto-falls back when port is busy
+- SSH on `localhost:2222` and the dashboard on `localhost:8080`, or the next free port
 
 ```bash
 bash scripts/run-qemu.sh           # nographic (terminal console)
 bash scripts/run-qemu.sh --graphics  # with GTK display
 bash scripts/run-qemu.sh --ssh-port 2244
+MEDTECH_UI_HOST_PORT=8081 bash scripts/run-qemu.sh
 QEMU_MEMORY_MB=1024 bash scripts/run-qemu.sh   # guest RAM (default 256)
 ```
 

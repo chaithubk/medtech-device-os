@@ -22,17 +22,14 @@ bash scripts/download-and-run-qemu.sh
 # Boot a specific release version
 bash scripts/download-and-run-qemu.sh --release v1.2.3
 
-# Boot with direct serial console
-bash scripts/download-and-run-qemu.sh --console
-
-# Boot without waiting for SSH (CI/automation)
-bash scripts/download-and-run-qemu.sh --no-wait-ssh
+# Boot in the background, without waiting for SSH (CI/automation)
+bash scripts/download-and-run-qemu.sh --background --no-wait-ssh
 
 # Boot with more memory (default: 256 MB)
 bash scripts/download-and-run-qemu.sh --memory 512
 
-# Keep downloaded files after exit
-bash scripts/download-and-run-qemu.sh --keep
+# Start a new device (deletes the current one with its SSH key and data)
+bash scripts/download-and-run-qemu.sh --fresh
 
 # Preview QEMU command without booting
 bash scripts/download-and-run-qemu.sh --dry-run
